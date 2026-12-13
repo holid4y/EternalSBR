@@ -871,6 +871,7 @@ void Item_ParseRefits(KeyValues kv, int itemIndex)
                 continue;
             }
             PrecacheModel(refit, true);
+            ProcessModelDependencies(refit);
             FormatEx(key, sizeof(key), "%d|%s", itemIndex, stockModel);
             g_Refits.SetString(key, refit);
             g_RefitStock.SetString(refit, stockModel);
