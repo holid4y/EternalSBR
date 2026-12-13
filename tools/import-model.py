@@ -32,6 +32,8 @@ CLASSES = {
     "scout": "SCOUT", "soldier": "SOLDIER", "pyro": "PYRO", "demo": "DEMOMAN", "heavy": "HEAVY",
     "engineer": "ENGINEER", "medic": "MEDIC", "sniper": "SNIPER", "spy": "SPY",
 }
+# Cosmetic refits in class mods: swapped per player by the plugin while they wear the model.
+REFIT_DIRS = ("models/player/items/", "models/workshop/player/items/", "models/workshop_partner/player/items/")
 MODEL_SUFFIXES = (".mdl", ".vvd", ".phy", ".dx80.vtx", ".dx90.vtx", ".sw.vtx", ".vtx")
 # Any "key" "value" pair in a VMT, quoted or not. Values with a path get checked.
 VMT_PAIR = re.compile(r'^(\s*"?[$%]?[\w]+"?\s+"?)([^"\s{}]+)("?)', re.M)
@@ -146,13 +148,25 @@ class Importer:
             path.write_text(new_text, encoding="utf-8")
 
     def import_class(self, cls: str) -> Path:
-        model_dir = f"models/eternal/{self.name}"
-        mdl_out = self.tf / model_dir / f"{cls}.mdl"
+        return self.import_model(f"models/player/{cls}", f"models/eternal/{self.name}/{cls}")
+
+    def import_refits(self) -> dict[str, str]:
+        """Cosmetic refits for the new body, kept under the model's folder. Stock path -> refit."""
+        refits = {}
+        for rel in sorted(self.src.files):
+            if rel.endswith(".mdl") and any(rel.startswith(p) for p in REFIT_DIRS):
+                base = rel[:-4]
+                new = self.import_model(base, f"models/eternal/{self.name}/items/{base[len('models/'):]}")
+                refits[rel] = new.relative_to(self.tf).as_posix()
+        return refits
+
+    def import_model(self, src_base: str, dst_base: str) -> Path:
+        mdl_out = self.tf / f"{dst_base}.mdl"
         for suffix in MODEL_SUFFIXES:
-            rel = f"models/player/{cls}{suffix}"
+            rel = f"{src_base}{suffix}"
             if self.src.has(rel):
-                self.src.copy(rel, self.tf / model_dir / f"{cls}{suffix}")
-                self.written.append(f"{model_dir}/{cls}{suffix}")
+                self.src.copy(rel, self.tf / f"{dst_base}{suffix}")
+                self.written.append(f"{dst_base}{suffix}")
 
         mdl = MDLFile(mdl_out)
         old_dirs = [norm_dir(d) for d in mdl.material_dirs]
@@ -198,7 +212,7 @@ class Importer:
 
 
 def write_config(out: Path, name: str, entries: list[tuple[str, str, str]], flags: str,
-                 teams: str, admin_only: bool, steamids: list[str]) -> Path:
+                 teams: str, admin_only: bool, steamids: list[str], refits: dict[str, str]) -> Path:
     lines = ['"tf2_modelmanager"', "{"]
     for title, model, cls in entries:
         item_flags = " ".join(f for f in (flags, "ADMIN_ONLY" if admin_only else "") if f)
@@ -212,6 +226,10 @@ def write_config(out: Path, name: str, entries: list[tuple[str, str, str]], flag
         ]
         if steamids:
             lines.append(f'        "steamid"    "{" ".join(steamids)}"')
+        if refits:
+            lines += ['        "cosmetics"', "        {"]
+            lines += [f'            "{stock}" "{new}"' for stock, new in refits.items()]
+            lines.append("        }")
         lines.append("    }")
     lines.append("}")
     cfg = out / "models.d" / f"{name}.cfg"
@@ -257,6 +275,8 @@ def main() -> None:
                     help="only import this class (default: every class model found)")
     ap.add_argument("--team", choices=["ALL", "RED", "BLU"], default="ALL")
     ap.add_argument("--hide-cosmetics", action="store_true", help="hide the player's cosmetics while wearing it")
+    ap.add_argument("--no-refits", action="store_true",
+                    help="leave out the mod's cosmetic refits (they make the download bigger)")
     ap.add_argument("--admin-only", action="store_true")
     ap.add_argument("--steamid", action="append", default=[], help="only these players can pick it (repeat)")
     ap.add_argument("--out", type=Path, default=REPO / "build" / "models")
@@ -286,19 +306,25 @@ def main() -> None:
             title = f"{title} ({cls})"
         entries.append((title, mdl.relative_to(imp.tf).as_posix(), CLASSES[cls]))
 
+    refits = {} if args.no_refits or args.hide_cosmetics else imp.import_refits()
+
     # The plugin reads <model>.mdl.dep and adds every line to the download list.
-    materials = sorted(f for f in imp.written if f.startswith("materials/"))
+    main_files = {f"{m}{x}" for _, model, _ in entries for m in [model[:-4]] for x in MODEL_SUFFIXES}
+    deps = sorted(f for f in imp.written if f not in main_files)
     for _, model, _ in entries:
-        (imp.tf / f"{model}.dep").write_text("\n".join(materials) + "\n", encoding="utf-8")
+        (imp.tf / f"{model}.dep").write_text("\n".join(deps) + "\n", encoding="utf-8")
 
     cfg = write_config(out, name, entries, "HIDE_HATS" if args.hide_cosmetics else "",
-                       args.team, args.admin_only, args.steamid)
+                       args.team, args.admin_only, args.steamid, refits)
 
     size = sum(p.stat().st_size for p in imp.tf.rglob("*") if p.is_file())
     others = sum(1 for f in src.files if f.startswith("models/") and f.endswith(".mdl")) - len(wanted)
-    print(f"{name}: {', '.join(wanted)} | {len(materials)} material files | {size / 1e6:.1f} MB")
+    materials = [f for f in deps if f.startswith("materials/")]
+    print(f"{name}: {', '.join(wanted)} | {len(refits)} cosmetic refits | "
+          f"{len(materials)} material files | {size / 1e6:.1f} MB")
+    others -= len(refits)
     if others > 0:
-        print(f"  left out {others} other models (cosmetic refits, gibs, robots...): "
+        print(f"  left out {others} other models (gibs, robots, props...): "
               "the server can't swap those per player")
     print(f"  {out}\n  {cfg}")
 

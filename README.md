@@ -44,10 +44,14 @@ tools/.venv/bin/pip install -r tools/requirements.txt
 tools/.venv/bin/python tools/import-model.py some_mod.vpk --name femmepyro --title "FemmePyro"
 ```
 
-Useful options: `--hide-cosmetics`, `--admin-only`, `--steamid <id>` (repeat for more people),
-`--team RED|BLU` and `--deploy`, which sends it to the server and updates FastDL. Cosmetic
-refits, gibs and robot models inside the mod are skipped, since the server can only swap the
-player model per person. The first import creates `tf/custom/eternal_models`, and srcds only
+Cosmetic refits that come with the mod (`models/player/items`, `models/workshop*/player/items`)
+are imported too, under the model's folder. While someone wears the model, the plugin swaps their
+cosmetics for the refits, so hats fit the new body and everyone else keeps the stock ones. Gibs,
+robots and props inside the mod are skipped.
+
+Useful options: `--hide-cosmetics`, `--no-refits` (smaller download), `--admin-only`,
+`--steamid <id>` (repeat for more people), `--team RED|BLU` and `--deploy`, which sends it to the
+server and updates FastDL. The first import creates `tf/custom/eternal_models`, and srcds only
 picks up new custom folders when it starts, so restart once after that.
 
 ## Community MvM missions

@@ -503,9 +503,10 @@ public Action Cmd_Start(int client, int args)
         ReplyToCommand(client, "[RedeEternalBR] Join RED first.");
         return Plugin_Handled;
     }
-    if (GameRules_GetProp("m_bInWaitingForPlayers") || GameRules_GetRoundState() != RoundState_BetweenRounds)
+    // Before the first wave MvM sits in pregame, not between rounds: only a running wave rules it out.
+    if (GameRules_GetRoundState() == RoundState_RoundRunning)
     {
-        ReplyToCommand(client, "[RedeEternalBR] The wave can only start between waves.");
+        ReplyToCommand(client, "[RedeEternalBR] The wave is already running.");
         return Plugin_Handled;
     }
 
@@ -529,6 +530,73 @@ public Action Cmd_Start(int client, int args)
         }
     }
 
+    // Alone on RED, or no votes available: start right away. Otherwise RED votes on it.
+    int red[MAXPLAYERS];
+    int numRed = 0;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && !IsFakeClient(i) && GetClientTeam(i) == 2)
+        {
+            red[numRed++] = i;
+        }
+    }
+    if (numRed <= 1 || !g_bNativeVotes || client == 0)
+    {
+        StartWave(client);
+        return Plugin_Handled;
+    }
+    if (NativeVotes_IsVoteInProgress())
+    {
+        ReplyToCommand(client, "[RedeEternalBR] There's already a vote going on.");
+        return Plugin_Handled;
+    }
+
+    NativeVote vote = new NativeVote(Handler_StartVote, NativeVotesType_Custom_YesNo);
+    vote.Initiator = client;
+    vote.SetDetails("Start the wave?");
+    if (!vote.DisplayVote(red, numRed, 15))
+    {
+        ReplyToCommand(client, "[RedeEternalBR] Could not start the vote.");
+        return Plugin_Handled;
+    }
+    PrintToChatAll("[RedeEternalBR] %N wants to start the wave: vote on it (F1 yes, F2 no).", client);
+    return Plugin_Handled;
+}
+
+public int Handler_StartVote(NativeVote vote, MenuAction action, int param1, int param2)
+{
+    switch (action)
+    {
+        case MenuAction_End:
+        {
+            vote.Close();
+        }
+        case MenuAction_VoteCancel:
+        {
+            vote.DisplayFail(param1 == VoteCancel_NoVotes ? NativeVotesFail_NotEnoughVotes : NativeVotesFail_Generic);
+        }
+        case MenuAction_VoteEnd:
+        {
+            int yes, no;
+            CountVotes(param1, param2, yes, no);
+            if (param1 == NATIVEVOTES_VOTE_YES && yes > no && GameRules_GetRoundState() != RoundState_RoundRunning)
+            {
+                vote.DisplayPass("Starting the wave");
+                StartWave(0);
+            }
+            else
+            {
+                vote.DisplayFail(NativeVotesFail_Loses);
+                PrintToChatAll("[RedeEternalBR] Not starting yet (%d yes, %d no).", yes, no);
+            }
+        }
+    }
+    return 0;
+}
+
+// Readies every human on RED, which is what starts an MvM wave.
+void StartWave(int client)
+{
     g_bStarting = true;
     for (int i = 1; i <= MaxClients; i++)
     {
@@ -538,8 +606,14 @@ public Action Cmd_Start(int client, int args)
         }
     }
     g_bStarting = false;
-    PrintToChatAll("[RedeEternalBR] %N started the wave.", client);
-    return Plugin_Handled;
+    if (client > 0)
+    {
+        PrintToChatAll("[RedeEternalBR] %N started the wave.", client);
+    }
+    else
+    {
+        PrintToChatAll("[RedeEternalBR] Starting the wave.");
+    }
 }
 
 public Action Cmd_Launcher(int client, int args)

@@ -173,6 +173,9 @@ static const char g_sCookieNames[10][] =
 
 ArrayList g_Items = null;
 StringMap g_ItemIndexByName = null;
+// Cosmetic refits shipped with a model: "<item index>|<stock model>" -> refit, and refit -> stock.
+StringMap g_Refits = null;
+StringMap g_RefitStock = null;
 ArrayList g_ItemFlagTable = null;
 ArrayList g_ClassFlagTable = null;
 ArrayList g_TeamFlagTable = null;
@@ -249,6 +252,8 @@ public void OnPluginStart()
 
     g_Items = new ArrayList(sizeof(ModelItem));
     g_ItemIndexByName = new StringMap();
+    g_Refits = new StringMap();
+    g_RefitStock = new StringMap();
 
     // ConVars
     g_hCvarVersion              = CreateConVar("tf_models_version",           PLUGIN_VERSION, PLUGIN_NAME, CVAR_FLAGS | FCVAR_SPONLY | FCVAR_DONTRECORD);
@@ -636,6 +641,10 @@ bool Item_Equip(int client, int itemIndex, bool adminForce = false)
     {
         RemoveValveHat(client, false);
     }
+    else
+    {
+        ApplyRefits(client, itemIndex, true);
+    }
 
     if (item.flags & FLAG_HIDE_WEAPONS)
     {
@@ -662,6 +671,7 @@ void Item_Remove(int client, bool checkValid = true)
 
     if (IsValidClient(client))
     {
+        ApplyRefits(client, -1, false);
         SetVariantString("");
         AcceptEntityInput(client, "SetCustomModel");
         SetEntProp(client, Prop_Send, "m_bCustomModelRotates", 0);
@@ -693,6 +703,8 @@ void Item_ParseAllConfigs()
 {
     g_Items.Clear();
     g_ItemIndexByName.Clear();
+    g_Refits.Clear();
+    g_RefitStock.Clear();
 
     char mainPath[PLATFORM_MAX_PATH];
     BuildPath(Path_SM, mainPath, sizeof(mainPath), "configs/tf2modelmanager/%s.cfg", g_sConfigFilePath);
@@ -829,10 +841,89 @@ void Item_ParseConfigFile(const char[] filePath)
 
         int newIdx = g_Items.PushArray(item);
         g_ItemIndexByName.SetValue(lowerName, newIdx);
+        Item_ParseRefits(kv, newIdx);
     }
     while (kv.GotoNextKey(false));
 
     delete kv;
+}
+
+// Optional "cosmetics" block: "<stock cosmetic model>" "<refit made for this body>".
+// Refit files are precached and downloaded through the model's .dep file.
+void Item_ParseRefits(KeyValues kv, int itemIndex)
+{
+    if (!kv.JumpToKey("cosmetics", false))
+    {
+        return;
+    }
+
+    if (kv.GotoFirstSubKey(false))
+    {
+        char stockModel[PLATFORM_MAX_PATH], refit[PLATFORM_MAX_PATH], key[PLATFORM_MAX_PATH + 8];
+        do
+        {
+            kv.GetSectionName(stockModel, sizeof(stockModel));
+            kv.GetString(NULL_STRING, refit, sizeof(refit), "");
+            StringToLower(stockModel);
+            StringToLower(refit);
+            if (refit[0] == '\0' || !FileExists(refit, true))
+            {
+                continue;
+            }
+            PrecacheModel(refit, true);
+            FormatEx(key, sizeof(key), "%d|%s", itemIndex, stockModel);
+            g_Refits.SetString(key, refit);
+            g_RefitStock.SetString(refit, stockModel);
+        }
+        while (kv.GotoNextKey(false));
+        kv.GoBack();
+    }
+    kv.GoBack();
+}
+
+// Swaps the client's cosmetics to the refits of their model, or back to stock.
+void ApplyRefits(int client, int itemIndex, bool toRefit)
+{
+    static const char wearableClasses[][] = { "tf_wearable", "tf_wearable_demoshield", "tf_wearable_razorback" };
+    char model[PLATFORM_MAX_PATH], swap[PLATFORM_MAX_PATH], key[PLATFORM_MAX_PATH + 8];
+
+    for (int c = 0; c < sizeof(wearableClasses); c++)
+    {
+        int ent = -1;
+        while ((ent = FindEntityByClassname(ent, wearableClasses[c])) != -1)
+        {
+            if (GetEntPropEnt(ent, Prop_Send, "m_hOwnerEntity") != client)
+            {
+                continue;
+            }
+            GetEntPropString(ent, Prop_Data, "m_ModelName", model, sizeof(model));
+            StringToLower(model);
+
+            if (toRefit)
+            {
+                FormatEx(key, sizeof(key), "%d|%s", itemIndex, model);
+                if (!g_Refits.GetString(key, swap, sizeof(swap)))
+                {
+                    continue;
+                }
+            }
+            else if (!g_RefitStock.GetString(model, swap, sizeof(swap)))
+            {
+                continue;
+            }
+
+            SetEntityModel(ent, swap);
+            // Econ items draw from the override slots when they are set.
+            int index = GetEntProp(ent, Prop_Send, "m_nModelIndex");
+            for (int i = 0; i < 4; i++)
+            {
+                if (i == 0 || GetEntProp(ent, Prop_Send, "m_nModelIndexOverrides", _, i) != 0)
+                {
+                    SetEntProp(ent, Prop_Send, "m_nModelIndexOverrides", index, _, i);
+                }
+            }
+        }
+    }
 }
 
 void ProcessModelDependencies(const char[] modelPath)
