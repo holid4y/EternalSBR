@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Sends this repo to the server and installs it (scripts/install.sh).
+# Needs tools/deploy.env (copy deploy.env.example). The server isn't restarted:
+# configs and plugins take effect on the next map or restart.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ -f tools/deploy.env ]] || { echo "missing tools/deploy.env (see deploy.env.example)" >&2; exit 1; }
+source tools/deploy.env
+GAME_USER=${GAME_USER:-tf2server}
+
+rsync -rlt --delete --chmod=D750,F640 --rsync-path="sudo -n -u $GAME_USER rsync" \
+    --exclude .git --exclude build --exclude tools/.venv --exclude tools/deploy.env \
+    ./ "$SERVER:$SERVER_ROOT/repo/"
+ssh "$SERVER" "sudo -n -u $GAME_USER bash $SERVER_ROOT/repo/scripts/install.sh"

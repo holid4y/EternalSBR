@@ -1,0 +1,90 @@
+# EternalSBR
+
+This is everything behind RedeEternalBR, the Team Fortress 2 server I run at home: the plugins I wrote,
+the configs and the scripts that keep it going. Most of the time it's vanilla with bots filling
+the empty slots, and it can switch to Mann vs. Machine whenever people want to fight robots.
+
+It runs on a small Linux box with no open ports. Players join through Steam networking (FakeIP)
+and custom content is served over HTTPS.
+
+| Folder | What it is |
+|---|---|
+| [`plugins/scripting`](plugins/scripting) | SourceMod plugins, see below. |
+| [`server/tf`](server/tf) | Configs, copied over the game's `tf` folder. |
+| [`scripts`](scripts) | Start, update, backup, FastDL and install scripts that live on the server. |
+| [`tools`](tools) | Things I run from my PC: the model importer, deploy and the nav mesh tools. |
+
+## Plugins
+
+| Plugin | What it does |
+|---|---|
+| `eternal` | Vanilla and MvM modes. The mode follows the map (`mvm_*` is MvM), so `!mode` starts a vote to switch, admins use `sm_setmode <vanilla\|mvm> [map]`, and each mode runs its own cfg from `cfg/eternal/`. In MvM it fills RED with bots up to `eternal_mvm_bots` players while someone is on, and they leave as people join. Also the `!commands` menu, the Call Vote map vote as a plain yes/no, and the first bot on an empty server. |
+| `tf2_modelmanager` | Players pick a custom model for their class with `!mm`. My fork of FlaminSarge's Model Manager: models load from a main list plus drop-in files, the choice is saved by name, and bots (MvM robots included) are left alone. |
+| `atlas_botskills` | Bots call out spies and sentries, react to taunts, pyros put out teammates, medics and engineers defend themselves. |
+| `atlas_behavior` | Changes bot behaviour from inside their own decision tree (needs the Actions extension). |
+| `atlas_perception` | Bots notice things more like people: a spy takes a moment to be seen after decloaking, exposed spies are remembered, snipers react with a delay. |
+| `atlas_mapintel` | Loads the engineer placement script (`plugins/vscripts`) every round. |
+| `atlas_chat` | Bots answer chat through a separate chat service on the same machine. Off by default, it needs that service running. |
+| `atlas_navgen`, `atlas_devtools` | Used with `tools/navtools` to rebuild nav meshes. Off by default. |
+
+My bot plugins only run in vanilla, the MvM cfg unloads them. In MvM the RED bots use Bot Overhaul's MvM plugins instead (I fixed them to build on SourceMod 1.12), and the robots keep the game's own AI plus the Overhaul plugins that understand MvM.
+
+## Custom models
+
+`tools/import-model.py` takes a class replacement mod (a `.vpk`, `.zip` or folder with
+`models/player/<class>.mdl`) and turns it into a `!mm` option. It keeps only the player model and
+the materials it uses, moves them to `models/eternal/<name>/` and `materials/eternal/<name>/` so
+nobody's normal class changes, and writes the config entry and the download list.
+
+```bash
+python3 -m venv tools/.venv
+tools/.venv/bin/pip install -r tools/requirements.txt
+
+tools/.venv/bin/python tools/import-model.py some_mod.vpk --name femmepyro --title "FemmePyro"
+```
+
+Useful options: `--hide-cosmetics`, `--admin-only`, `--steamid <id>` (repeat for more people),
+`--team RED|BLU` and `--deploy`, which sends it to the server and updates FastDL. Cosmetic
+refits, gibs and robot models inside the mod are skipped, since the server can only swap the
+player model per person. The first import creates `tf/custom/eternal_models`, and srcds only
+picks up new custom folders when it starts, so restart once after that.
+
+## Running it
+
+The server lives in `/srv/tf2` and runs as the `tf2server` user:
+
+```
+/srv/tf2/server        the game (SteamCMD app 232250, 32-bit srcds, SourceMod 1.12)
+/srv/tf2/scripts       copied from scripts/
+/srv/tf2/fastdl        bz2 files for clients, made by build-fastdl.sh
+/srv/tf2/tf2server.env GSLT, FastDL URL and passwords (mode 600, never in git)
+```
+
+To deploy from a checkout, copy `tools/deploy.env.example` to `tools/deploy.env`, fill it in and
+run `tools/deploy.sh`. It sends the repo, compiles the plugins with the server's own compiler and
+copies configs and scripts. The service file is in [`systemd`](systemd).
+
+`tf2server.env` looks like this:
+
+```bash
+TF2_GSLT=""            # https://steamcommunity.com/dev/managegameservers, app 440
+TF2_FASTDL_URL=""      # ends with /
+TF2_RCON_PASSWORD=""
+TF2_SV_PASSWORD=""
+```
+
+Updating the game is `scripts/update-tf2.sh`. It also adds any new official MvM map to
+`mapcycle_mvm.txt`.
+
+## Credits
+
+- [SourceMod](https://www.sourcemod.net) and [Metamod:Source](https://www.metamodsource.net).
+- The Model Manager started as TF2 Equipment Manager by Damizean and Model Manager by FlaminSarge.
+- Votes use [NativeVotes](https://github.com/sapphonie/sourcemod-nativevotes-updated), the anticheat is [StAC](https://github.com/sapphonie/StAC-tf2) and chat ads come from [Advertisements](https://github.com/ErikMinekus/sm-advertisements).
+- The bots run TF2 Bot Overhaul's configs, navs and its Give Bots plugins, which aren't in this repo.
+- The model importer reads and rewrites VPK and MDL files with [valve-parsers](https://github.com/cueki/valve-parsers), and the way it moves materials comes from [casual-pre-loader](https://github.com/cueki/casual-pre-loader).
+- `plugins/scripting/include` has copies of the morecolors, NativeVotes, Actions and SteamWorks includes so the plugins build on their own.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE).

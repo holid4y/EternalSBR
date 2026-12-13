@@ -1,0 +1,39 @@
+"Advertisements"
+{
+    "1"
+    {
+        "chat"      "{unique}[RedeEternalBR] {default}Now playing {lightgreen}{currentmap}{default}, {lightgreen}{timeleft}{default} left. Next map: {lightgreen}{nextmap}{default}."
+    }
+    "2"
+    {
+        "chat"      "{unique}[RedeEternalBR] {default}Tired of this map? Type {skyblue}!rtv{default} to start a vote. It uses the in-game vote panel, answer with {skyblue}F1{default}/{skyblue}F2{default}."
+    }
+    "3"
+    {
+        "chat"      "{unique}[RedeEternalBR] {default}Type {skyblue}!nominate{default} to put a map on the next vote. Custom maps download automatically."
+    }
+    "4"
+    {
+        "chat"      "{unique}[RedeEternalBR] {default}Type {skyblue}!mm{default} to pick a custom player model."
+    }
+    "5"
+    {
+        "chat"      "{unique}[RedeEternalBR] {default}Bots fill the empty slots and leave as players join. They run {strange}TF2 Bot Overhaul{default}, so expect a fight."
+    }
+    "6"
+    {
+        "chat"      "{unique}[RedeEternalBR] {default}Quick info: type {skyblue}nextmap{default}, {skyblue}timeleft{default}, {skyblue}currentmap{default} or {skyblue}thetime{default} in chat."
+    }
+    "7"
+    {
+        "chat"      "{unique}[RedeEternalBR] {default}Want to fight robots? Type {skyblue}!mode{default} to vote for {lightgreen}Mann vs. Machine{default}."
+    }
+    "8"
+    {
+        "chat"      "{unique}[RedeEternalBR] {default}Type {skyblue}!commands{default} for a menu of everything you can do here."
+    }
+    "9"
+    {
+        "chat"      "{unique}[RedeEternalBR] {default}Want a specific map? Press {skyblue}ESC{default} > {skyblue}Call Vote{default} > {skyblue}Change Map{default}. Everyone votes, {skyblue}F2{default} keeps the current map."
+    }
+}

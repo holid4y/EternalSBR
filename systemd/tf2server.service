@@ -1,0 +1,41 @@
+[Unit]
+Description=RedeEternalBR (TF2 dedicated server)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=tf2server
+Group=tf2server
+WorkingDirectory=/srv/tf2/server
+ExecStart=/srv/tf2/scripts/start-tf2.sh
+KillSignal=SIGTERM
+KillMode=mixed
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=15
+SyslogIdentifier=tf2server
+
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/srv/tf2
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictSUIDSGID=yes
+UMask=0027
+LimitNOFILE=8192
+
+# The box is small and also runs other things: keep srcds from eating it.
+MemoryHigh=2500M
+MemoryMax=3G
+MemorySwapMax=0
+CPUWeight=600
+IOWeight=400
+
+# Not started on boot on purpose; enable it if you want it always on.
+[Install]
+WantedBy=multi-user.target

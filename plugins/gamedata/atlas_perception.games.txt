@@ -1,0 +1,36 @@
+"Games"
+{
+	"tf"
+	{
+		"Functions"
+		{
+			"CTFBotVision::IsIgnored"
+			{
+				"signature"	"CTFBotVision::IsIgnored"
+				"callconv"	"thiscall"
+				"return"	"bool"
+				"this"		"address"
+				"arguments"
+				{
+					"subject"
+					{
+						"type"	"cbaseentity"
+					}
+				}
+			}
+		}
+		"Signatures"
+		{
+			"CTFBot::RealizeSpy"
+			{
+				"library"	"server"
+				"linux"		"@_ZN6CTFBot10RealizeSpyEP9CTFPlayer"
+			}
+			"CTFBotVision::IsIgnored"
+			{
+				"library"	"server"
+				"linux"		"@_ZNK12CTFBotVision9IsIgnoredEP11CBaseEntity"
+			}
+		}
+	}
+}

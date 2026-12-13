@@ -1,0 +1,22 @@
+"Games"
+{
+	"tf"
+	{
+		"Signatures"
+		{
+			"CTFBotSeekAndDestroy::CTFBotSeekAndDestroy"
+			{
+				"library"	"server"
+				"linux"		"@_ZN20CTFBotSeekAndDestroyC1Ef"
+			}
+		}
+		"Offsets"
+		{
+			// operator new size used by CTFBotCapturePoint::Update before this constructor
+			"CTFBotSeekAndDestroy::size"
+			{
+				"linux"		"18476"
+			}
+		}
+	}
+}

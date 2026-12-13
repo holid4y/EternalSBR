@@ -1,0 +1,21 @@
+# Built and imported stuff
+build/
+*.smx
+
+# Tools
+tools/.venv/
+tools/deploy.env
+__pycache__/
+
+# Secrets and server-only files
+*.env
+!tools/deploy.env.example
+admins_simple.ini
+models.d/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

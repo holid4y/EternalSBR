@@ -1,0 +1,35 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  plugins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Get SourceMod 1.12
+        run: |
+          name=$(curl -fsSL https://sm.alliedmods.net/smdrop/1.12/sourcemod-latest-linux)
+          curl -fsSL "https://sm.alliedmods.net/smdrop/1.12/$name" | tar xz -C "$RUNNER_TEMP"
+      - name: Compile
+        run: |
+          sm="$RUNNER_TEMP/addons/sourcemod/scripting"
+          mkdir -p out
+          for sp in plugins/scripting/*.sp; do
+            "$sm/spcomp64" -i"$sm/include" -iplugins/scripting/include "$sp" -o"out/$(basename "$sp" .sp).smx"
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: plugins
+          path: out/*.smx
+
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          bash -n scripts/*.sh tools/deploy.sh
+          python3 -m py_compile tools/import-model.py scripts/mvm-maps.py tools/navtools/*.py

@@ -1,0 +1,75 @@
+"Games"
+{
+	"tf"
+	{
+		"Functions"
+		{
+			"CNavMesh::GetNextWalkableSeedNode"
+			{
+				"signature"	"CNavMesh::GetNextWalkableSeedNode"
+				"callconv"	"thiscall"
+				"return"	"int"
+				"this"		"address"
+			}
+			"CNavMesh::AddWalkableSeeds"
+			{
+				"signature"	"CNavMesh::AddWalkableSeeds"
+				"callconv"	"thiscall"
+				"return"	"void"
+				"this"		"address"
+			}
+		}
+		"Offsets"
+		{
+			// CNavMesh members read by GetNextWalkableSeedNode (see its disassembly)
+			"m_walkableSeeds.m_pElements"
+			{
+				"linux"		"1344"
+			}
+			"m_walkableSeeds.m_Size"
+			{
+				"linux"		"1356"
+			}
+			"m_seedIdx"
+			{
+				"linux"		"1364"
+			}
+		}
+		"Addresses"
+		{
+			"TheNavMesh"
+			{
+				"signature"	"TheNavMesh"
+				"read"		"0"
+			}
+		}
+		"Signatures"
+		{
+			"TheNavMesh"
+			{
+				"library"	"server"
+				"linux"		"@TheNavMesh"
+			}
+			"CNavMesh::GetNextWalkableSeedNode"
+			{
+				"library"	"server"
+				"linux"		"@_ZN8CNavMesh23GetNextWalkableSeedNodeEv"
+			}
+			"CNavNode::GetNode"
+			{
+				"library"	"server"
+				"linux"		"@_ZN8CNavNode7GetNodeERK6Vector"
+			}
+			"CNavMesh::AddWalkableSeeds"
+			{
+				"library"	"server"
+				"linux"		"@_ZN8CNavMesh16AddWalkableSeedsEv"
+			}
+			"CNavMesh::AddWalkableSeed"
+			{
+				"library"	"server"
+				"linux"		"@_ZN8CNavMesh15AddWalkableSeedERK6VectorS2_"
+			}
+		}
+	}
+}
