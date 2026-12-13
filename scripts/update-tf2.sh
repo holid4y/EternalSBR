@@ -186,6 +186,7 @@ do_update() {
 
     # New official MvM maps go straight into the MvM vote.
     python3 -I "$ROOT/scripts/mvm-maps.py" "$GAME_ROOT/tf" || info "could not refresh mapcycle_mvm.txt"
+    python3 -I "$ROOT/scripts/items-export.py" "$GAME_ROOT/tf" "$GAME_ROOT/tf/addons/sourcemod/configs/eternal_items.cfg" || info "could not refresh the item list"
 
     # TF2 updates often break SourceMod gamedata, so just remind.
     info ""

@@ -54,7 +54,7 @@ fi
 # On the command line "//" starts a comment, so the URL goes through a cfg instead.
 printf 'sv_downloadurl "%s"\n' "$TF2_FASTDL_URL" > "$GAME_ROOT/tf/cfg/eternal/local.cfg"
 # The welcome page lives next to FastDL; without a URL the game falls back to motd_text.txt.
-[[ -n $TF2_FASTDL_URL ]] && printf '%smotd/\n' "$TF2_FASTDL_URL" > "$GAME_ROOT/tf/cfg/motd.txt"
+[[ -n $TF2_FASTDL_URL ]] && printf '%smotd/index.html\n' "$TF2_FASTDL_URL" > "$GAME_ROOT/tf/cfg/motd.txt"
 [[ -n $TF2_RCON_PASSWORD ]] && args+=(+rcon_password "$TF2_RCON_PASSWORD" +sv_rcon_banpenalty 15)
 [[ -n $TF2_SV_PASSWORD ]] && args+=(+sv_password "$TF2_SV_PASSWORD") && log "join password set"
 

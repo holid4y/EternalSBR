@@ -3,8 +3,9 @@
 // A known cheater is someone on the TF2 Sentinel list with high confidence, or someone this
 // server already caught (a StAC ban, an admin ban for cheating or sm_cheater). They aren't
 // banned: they join frozen, can't hurt anyone, and the other players vote to kick them or
-// turn them into a frog (BeFrog). A frog has no weapons and keeps hopping around until it
-// leaves. Medium confidence entries only get a note in chat.
+// turn them into a frog (BeFrog). A frog has no weapons, can't die, can't block anyone (players
+// walk through it), sees itself in third person, and bots, sentries and Medics ignore it.
+// Medium confidence entries only get a note in chat.
 //
 // Lists, in addons/sourcemod/data/eternal/ (server only, not in git):
 //   sentinel.txt   "<steamid64> H|M" per line, made by tools/sentinel-export.py
@@ -19,10 +20,15 @@
 #include <tf2_stocks>
 #undef REQUIRE_PLUGIN
 #include <nativevotes>
+#define REQUIRE_PLUGIN
+#include <morecolors>
+#include <dhooks>
 
 #pragma newdecls required
 
-#define PLUGIN_VERSION "1.0.0"
+#define PLUGIN_VERSION "1.1.0"
+#define TAG "{gold}[RedeEternalBR]{default} "
+#define COLLISION_GROUP_DEBRIS_TRIGGER 2
 
 enum Status
 {
@@ -42,6 +48,7 @@ char g_sCaughtPath[PLATFORM_MAX_PATH];
 Status g_Status[MAXPLAYERS + 1];
 int g_VoteTarget = 0;     // userid of the player being voted on
 bool g_bNativeVotes = false;
+Handle g_hHud = null;
 
 public Plugin myinfo =
 {
@@ -57,7 +64,47 @@ public Plugin myinfo =
 public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
 {
     CreateNative("SBPP_BanPlayer", Native_BanPlayer);
+    CreateNative("Eternal_IsPunished", Native_IsPunished);
+    RegPluginLibrary("eternal_sentinel");
     return APLRes_Success;
+}
+
+// Frogs and frozen cheaters: other plugins leave them out of votes, counts and loadouts.
+public any Native_IsPunished(Handle plugin, int numParams)
+{
+    int client = GetNativeCell(1);
+    return client >= 1 && client <= MaxClients && g_Status[client] != Status_None;
+}
+
+// No votes, map changes or items for them. Plain chat still works.
+static const char g_sBlocked[][] = {
+    "sm_start", "sm_iniciar", "sm_scramble", "sm_embaralhar", "sm_misturar", "sm_comecar", "sm_mudarmapa", "sm_trocarmapa", "sm_indicar", "sm_nomear", "sm_equipamento", "sm_equipados", "sm_modelo", "sm_mode", "sm_modo", "sm_rtv", "sm_nominate", "callvote",
+    "sm_items", "sm_itens", "sm_loadout", "sm_mm", "sm_votemap", "sm_votekick", "sm_voteban"
+};
+
+public Action Listener_Blocked(int client, const char[] command, int argc)
+{
+    if (client >= 1 && client <= MaxClients && g_Status[client] != Status_None)
+    {
+        MC_PrintToChat(client, TAG ... "Sapos e cheaters não podem usar isso.");
+        return Plugin_Stop;
+    }
+    return Plugin_Continue;
+}
+
+public Action OnClientSayCommand(int client, const char[] command, const char[] text)
+{
+    if (client < 1 || client > MaxClients || g_Status[client] == Status_None)
+    {
+        return Plugin_Continue;
+    }
+    // !rtv and friends also answer to the bare word.
+    if (text[0] == '!' || text[0] == '/' || StrEqual(text, "rtv", false) || StrEqual(text, "rockthevote", false) || StrEqual(text, "nominate", false))
+    {
+        MC_PrintToChat(client, TAG ... "Sapos e cheaters não podem usar comandos.");
+        return Plugin_Stop;
+    }
+    return Plugin_Continue;
 }
 
 public any Native_BanPlayer(Handle plugin, int numParams)
@@ -77,20 +124,29 @@ public any Native_BanPlayer(Handle plugin, int numParams)
     }
     if (g_Status[client] == Status_None)
     {
-        StartPunishment(client, "caught by the anti-cheat");
+        StartPunishment(client, true);
     }
     return 0;
 }
 
 public void OnPluginStart()
 {
-    g_cvVoteTime     = CreateConVar("eternal_cheater_vote_time", "25", "How long the kick/frog vote stays open, in seconds.", _, true, 10.0, true, 60.0);
-    g_cvNoticeMedium = CreateConVar("eternal_cheater_notice_medium", "1", "Tell the server when someone with medium confidence on TF2 Sentinel joins.", _, true, 0.0, true, 1.0);
+    g_cvVoteTime     = CreateConVar("eternal_cheater_vote_time", "25", "Quanto tempo a votação kick/sapo fica aberta, em segundos.", _, true, 10.0, true, 60.0);
+    g_cvNoticeMedium = CreateConVar("eternal_cheater_notice_medium", "1", "Avisar quando entrar alguém com confiança média no TF2 Sentinel.", _, true, 0.0, true, 1.0);
     AutoExecConfig(true, "eternal_sentinel");
 
-    RegAdminCmd("sm_cheater", Cmd_Cheater, ADMFLAG_BAN, "sm_cheater <target>: marks someone as a known cheater and starts the vote.");
-    RegAdminCmd("sm_uncheater", Cmd_Uncheater, ADMFLAG_BAN, "sm_uncheater <steamid64>: takes someone off this server's cheater list.");
-    RegAdminCmd("sm_cheaters_reload", Cmd_Reload, ADMFLAG_BAN, "Reloads both cheater lists.");
+    RegAdminCmd("sm_cheater", Cmd_Cheater, ADMFLAG_BAN, "sm_cheater <alvo>: marca alguém como cheater conhecido e abre a votação.");
+    RegAdminCmd("sm_xiter", Cmd_Cheater, ADMFLAG_BAN, "sm_xiter <alvo>: marca alguém como cheater conhecido e abre a votação.");
+    RegAdminCmd("sm_uncheater", Cmd_Uncheater, ADMFLAG_BAN, "sm_uncheater <steamid64 ou STEAM_0:x:y>: tira alguém da lista de cheaters do servidor.");
+    RegAdminCmd("sm_desxiter", Cmd_Uncheater, ADMFLAG_BAN, "sm_desxiter <steamid64 ou STEAM_0:x:y>: tira alguém da lista de cheaters do servidor.");
+    RegAdminCmd("sm_cheaters_reload", Cmd_Reload, ADMFLAG_BAN, "Recarrega as duas listas de cheaters.");
+
+    g_hHud = CreateHudSynchronizer();
+    for (int i = 0; i < sizeof(g_sBlocked); i++)
+    {
+        AddCommandListener(Listener_Blocked, g_sBlocked[i]);
+    }
+    HookMedigun();
 
     HookEvent("player_spawn", Event_PlayerSpawn);
 
@@ -100,11 +156,20 @@ public void OnPluginStart()
     BuildPath(Path_SM, g_sCaughtPath, sizeof(g_sCaughtPath), "data/eternal/cheaters.txt");
     LoadLists();
 
+    // Reloaded mid-game: whoever is on a list goes straight back to being a frog, no new vote.
+    char reason[192];
+    int tier;
     for (int i = 1; i <= MaxClients; i++)
     {
         if (IsClientInGame(i))
         {
             OnClientPutInServer(i);
+            if (!IsFakeClient(i) && IsClientAuthorized(i)
+                && (FindIn(i, g_Caught, reason, sizeof(reason), tier) || (FindIn(i, g_Sentinel, reason, sizeof(reason), tier) && tier == 'H')))
+            {
+                g_Status[i] = Status_Frog;
+                FrogBody(i, true);
+            }
         }
     }
 }
@@ -266,7 +331,7 @@ public void OnClientPostAdminCheck(int client)
     int tier = 0;
     if (FindIn(client, g_Caught, reason, sizeof(reason), tier))
     {
-        StartPunishment(client, "caught on this server");
+        StartPunishment(client, true);
         return;
     }
 
@@ -274,21 +339,31 @@ public void OnClientPostAdminCheck(int client)
     {
         if (tier == 'H')
         {
-            StartPunishment(client, "on the TF2 Sentinel list");
+            StartPunishment(client, false);
         }
         else if (g_cvNoticeMedium.BoolValue)
         {
-            PrintToChatAll("[RedeEternalBR] Heads up: %N is on the TF2 Sentinel list with medium confidence.", client);
+            MC_PrintToChatAll(TAG ... "{orange}Atenção:{default} {lightgreen}%N{default} está na lista do TF2 Sentinel com confiança média.", client);
         }
     }
 }
 
-void StartPunishment(int client, const char[] why)
+// detected: caught cheating (StAC, an admin, an earlier catch here); otherwise on TF2 Sentinel.
+void StartPunishment(int client, bool detected)
 {
     g_Status[client] = Status_Pending;
     Freeze(client, true);
-    PrintToChatAll("[RedeEternalBR] %N is a known cheater (%s). They stay frozen until you vote.", client, why);
-    LogAction(-1, client, "\"%L\" is a known cheater (%s)", client, why);
+    if (detected)
+    {
+        MC_PrintToChatAll(TAG ... "{crimson}%N foi pego xitando!{default} Fica congelado até a votação: {orange}kick{default} ou {limegreen}sapo{default}.", client);
+        Announce(255, 64, 64, "%N FOI PEGO XITANDO!\nVotação: kick ou sapo", client);
+    }
+    else
+    {
+        MC_PrintToChatAll(TAG ... "{crimson}%N é cheater conhecido{default} (lista do TF2 Sentinel). Fica congelado até a votação: {orange}kick{default} ou {limegreen}sapo{default}.", client);
+        Announce(255, 64, 64, "%N É CHEATER CONHECIDO!\nVotação: kick ou sapo", client);
+    }
+    LogAction(-1, client, "\"%L\" is a known cheater (%s)", client, detected ? "caught" : "TF2 Sentinel");
     CreateTimer(3.0, Timer_TryVote, GetClientUserId(client), TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
 }
 
@@ -306,6 +381,104 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
     if (client > 0 && g_Status[client] == Status_Pending)
     {
         Freeze(client, true);
+    }
+    else if (client > 0 && g_Status[client] == Status_Frog)
+    {
+        CreateTimer(0.2, Timer_Refrog, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
+    }
+}
+
+public Action Timer_Refrog(Handle timer, int userid)
+{
+    int client = GetClientOfUserId(userid);
+    if (client != 0 && g_Status[client] == Status_Frog && IsPlayerAlive(client))
+    {
+        FrogBody(client, true);
+    }
+    return Plugin_Stop;
+}
+
+// Third person, can't die, players walk through it, and bots/sentries don't look at it
+// (FL_NOTARGET; atlas_perception makes TFBots skip it too).
+void FrogBody(int client, bool on)
+{
+    if (!IsClientInGame(client) || !IsPlayerAlive(client))
+    {
+        return;
+    }
+    SetVariantInt(on ? 1 : 0);
+    AcceptEntityInput(client, "SetForcedTauntCam");
+    SetEntProp(client, Prop_Data, "m_takedamage", on ? 0 : 2);
+    SetEntProp(client, Prop_Send, "m_CollisionGroup", on ? COLLISION_GROUP_DEBRIS_TRIGGER : 5);
+    int flags = GetEntityFlags(client);
+    SetEntityFlags(client, on ? (flags | FL_NOTARGET) : (flags & ~FL_NOTARGET));
+}
+
+// Medics (people and bots) can't heal a frog.
+void HookMedigun()
+{
+    GameData conf = new GameData("eternal_sentinel.games");
+    if (conf == null)
+    {
+        LogError("Missing gamedata eternal_sentinel.games.txt: Medics will still heal frogs");
+        return;
+    }
+    DynamicDetour detour = DynamicDetour.FromConf(conf, "CWeaponMedigun::AllowedToHealTarget");
+    if (detour == null || !detour.Enable(Hook_Post, Detour_AllowedToHeal))
+    {
+        LogError("Could not hook CWeaponMedigun::AllowedToHealTarget: Medics will still heal frogs");
+    }
+    // TFBots (MvM robots included) don't care about FL_NOTARGET: tell their eyes to skip frogs.
+    detour = DynamicDetour.FromConf(conf, "CTFBotVision::IsIgnored");
+    if (detour == null || !detour.Enable(Hook_Post, Detour_IsIgnored))
+    {
+        LogError("Could not hook CTFBotVision::IsIgnored: bots will still attack frogs");
+    }
+    delete conf;
+}
+
+public MRESReturn Detour_IsIgnored(Address vision, DHookReturn ret, DHookParam params)
+{
+    if (ret.Value || params.IsNull(1))
+    {
+        return MRES_Ignored;
+    }
+    int subject = params.Get(1);
+    if (subject >= 1 && subject <= MaxClients && g_Status[subject] == Status_Frog)
+    {
+        ret.Value = true;
+        return MRES_Override;
+    }
+    return MRES_Ignored;
+}
+
+public MRESReturn Detour_AllowedToHeal(int medigun, DHookReturn ret, DHookParam params)
+{
+    if (!ret.Value || params.IsNull(1))
+    {
+        return MRES_Ignored;
+    }
+    int target = params.Get(1);
+    if (target >= 1 && target <= MaxClients && g_Status[target] == Status_Frog)
+    {
+        ret.Value = false;
+        return MRES_Override;
+    }
+    return MRES_Ignored;
+}
+
+// Big text in the middle of everyone's screen.
+void Announce(int r, int g, int b, const char[] fmt, any ...)
+{
+    char text[192];
+    VFormat(text, sizeof(text), fmt, 5);
+    SetHudTextParams(-1.0, 0.38, 7.0, r, g, b, 255, 1, 0.5, 0.15, 0.6);
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && !IsFakeClient(i))
+        {
+            ShowSyncHudText(i, g_hHud, "%s", text);
+        }
     }
 }
 
@@ -326,6 +499,11 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 
 public Action OnTakeDamage(int victim, int &attacker, int &inflictor, float &damage, int &damagetype)
 {
+    if (g_Status[victim] == Status_Frog)
+    {
+        damage = 0.0;
+        return Plugin_Handled;
+    }
     if (attacker >= 1 && attacker <= MaxClients && attacker != victim && g_Status[attacker] != Status_None)
     {
         damage = 0.0;
@@ -354,7 +532,7 @@ public Action Timer_TryVote(Handle timer, int userid)
     int count = 0;
     for (int i = 1; i <= MaxClients; i++)
     {
-        if (i != target && IsClientInGame(i) && !IsFakeClient(i))
+        if (i != target && IsClientInGame(i) && !IsFakeClient(i) && g_Status[i] == Status_None)
         {
             voters[count++] = i;
         }
@@ -368,9 +546,9 @@ public Action Timer_TryVote(Handle timer, int userid)
     }
 
     NativeVote vote = new NativeVote(Handler_Vote, NativeVotesType_Custom_Mult);
-    vote.SetDetails("Known cheater %N: kick or frog?", target);
-    vote.AddItem("kick", "Kick them");
-    vote.AddItem("frog", "Turn them into a frog");
+    vote.SetDetails("Cheater %N: kickar ou virar sapo?", target);
+    vote.AddItem("kick", "Kickar");
+    vote.AddItem("frog", "Virar sapo");
     g_VoteTarget = userid;
 
     if (!vote.DisplayVote(voters, count, g_cvVoteTime.IntValue))
@@ -414,13 +592,15 @@ public int Handler_Vote(NativeVote vote, MenuAction action, int param1, int para
             vote.GetItem(param1, choice, sizeof(choice));
             if (StrEqual(choice, "kick"))
             {
-                vote.DisplayPass("Kicking %N", target);
+                vote.DisplayPass("Kickando %N", target);
                 LogAction(-1, target, "\"%L\" was voted out as a known cheater", target);
-                KickClient(target, "Known cheater. The players of RedeEternalBR voted you out");
+                MC_PrintToChatAll(TAG ... "{crimson}%N{default} foi {orange}kickado{default} pelos jogadores.", target);
+                Announce(255, 165, 0, "%N foi kickado!", target);
+                KickClient(target, "Cheater. Os jogadores da RedeEternalBR votaram para te tirar");
             }
             else
             {
-                vote.DisplayPass("%N is a frog now", target);
+                vote.DisplayPass("%N virou sapo", target);
                 MakeFrog(target);
             }
         }
@@ -432,17 +612,21 @@ void MakeFrog(int client)
 {
     g_Status[client] = Status_Frog;
     Freeze(client, false);
+    FrogBody(client, true);
     LogAction(-1, client, "\"%L\" was turned into a frog", client);
 
     if (CommandExists("sm_befrog"))
     {
-        ServerCommand("sm_befrog #%d 1", GetClientUserId(client));
+        // BeFrog announces it in English; our own message says it in Portuguese.
+        int activity = FindConVar("sm_show_activity").IntValue;
+        ServerCommand("sm_show_activity 0; sm_befrog #%d 1; sm_show_activity %d", GetClientUserId(client), activity);
     }
     else if (IsPlayerAlive(client))
     {
         TF2_RemoveAllWeapons(client);
     }
-    PrintToChatAll("[RedeEternalBR] %N is a frog now. Ribbit.", client);
+    MC_PrintToChatAll(TAG ... "{lightgreen}%N virou sapo!{default} Ribbit. Não morre, não atrapalha e ninguém liga pra ele.", client);
+    Announce(50, 205, 50, "%N VIROU SAPO!\nRibbit.", client);
 }
 
 // Bans for cheating don't happen here: the player is kicked, remembered, and goes
@@ -501,7 +685,7 @@ public Action Cmd_Cheater(int client, int args)
 {
     if (args < 1)
     {
-        ReplyToCommand(client, "Usage: sm_cheater <target>");
+        ReplyToCommand(client, "Uso: sm_cheater <alvo>");
         return Plugin_Handled;
     }
     char arg[64];
@@ -516,12 +700,12 @@ public Action Cmd_Cheater(int client, int args)
     if (GetClientAuthId(target, AuthId_SteamID64, id, sizeof(id)))
     {
         char reason[96];
-        FormatEx(reason, sizeof(reason), "marked by %N", client);
+        FormatEx(reason, sizeof(reason), "marcado por %N", client);
         RememberCheater(id, reason);
     }
     if (g_Status[target] == Status_None)
     {
-        StartPunishment(target, "marked by an admin");
+        StartPunishment(target, true);
     }
     return Plugin_Handled;
 }
@@ -530,7 +714,7 @@ public Action Cmd_Uncheater(int client, int args)
 {
     if (args < 1)
     {
-        ReplyToCommand(client, "Usage: sm_uncheater <steamid64 or STEAM_0:x:y>");
+        ReplyToCommand(client, "Uso: sm_uncheater <steamid64 ou STEAM_0:x:y>");
         return Plugin_Handled;
     }
     // The console splits on ':', so take the whole line.
@@ -541,7 +725,7 @@ public Action Cmd_Uncheater(int client, int args)
     NormalizeId(id);
     if (!g_Caught.Remove(id))
     {
-        ReplyToCommand(client, "%s isn't on this server's list.", id);
+        ReplyToCommand(client, "%s não está na lista do servidor.", id);
         return Plugin_Handled;
     }
 
@@ -560,13 +744,13 @@ public Action Cmd_Uncheater(int client, int args)
         delete snap;
         delete file;
     }
-    ReplyToCommand(client, "Removed %s. (TF2 Sentinel entries can only change in the Sentinel itself.)", id);
+    ReplyToCommand(client, "%s saiu da lista. (Entradas do TF2 Sentinel só mudam no próprio Sentinel.)", id);
     return Plugin_Handled;
 }
 
 public Action Cmd_Reload(int client, int args)
 {
     LoadLists();
-    ReplyToCommand(client, "TF2 Sentinel: %d, caught here: %d", g_Sentinel.Size, g_Caught.Size);
+    ReplyToCommand(client, "TF2 Sentinel: %d, pegos aqui: %d", g_Sentinel.Size, g_Caught.Size);
     return Plugin_Handled;
 }

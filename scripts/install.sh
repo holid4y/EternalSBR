@@ -58,4 +58,7 @@ mkdir -p "$ROOT/fastdl/motd"
 cp -r "$REPO"/server/motd/. "$ROOT/fastdl/motd/"
 chmod 750 "$ROOT"/scripts/*
 
+# Item list for !items (eternal_loadout), from this TF2 build's items_game.txt.
+python3 -I "$ROOT/scripts/items-export.py" "$TF" "$SM/configs/eternal_items.cfg"
+
 echo "installed $(ls "$build"/*.smx | wc -l) plugins, configs and scripts"

@@ -1,0 +1,50 @@
+"Games"
+{
+	"tf"
+	{
+		"Functions"
+		{
+			"CTFBotVision::IsIgnored"
+			{
+				"signature"	"CTFBotVision::IsIgnored"
+				"callconv"	"thiscall"
+				"return"	"bool"
+				"this"		"address"
+				"arguments"
+				{
+					"subject"
+					{
+						"type"	"cbaseentity"
+					}
+				}
+			}
+			"CWeaponMedigun::AllowedToHealTarget"
+			{
+				"signature"	"CWeaponMedigun::AllowedToHealTarget"
+				"callconv"	"thiscall"
+				"return"	"bool"
+				"this"		"entity"
+				"arguments"
+				{
+					"target"
+					{
+						"type"	"cbaseentity"
+					}
+				}
+			}
+		}
+		"Signatures"
+		{
+			"CTFBotVision::IsIgnored"
+			{
+				"library"	"server"
+				"linux"		"@_ZNK12CTFBotVision9IsIgnoredEP11CBaseEntity"
+			}
+			"CWeaponMedigun::AllowedToHealTarget"
+			{
+				"library"	"server"
+				"linux"		"@_ZN14CWeaponMedigun19AllowedToHealTargetEP11CBaseEntity"
+			}
+		}
+	}
+}

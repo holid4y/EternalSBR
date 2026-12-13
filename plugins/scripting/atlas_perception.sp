@@ -99,6 +99,12 @@ public MRESReturn Detour_IsIgnored(Address vision, DHookReturn ret, DHookParam p
 	if (ret.Value) return MRES_Ignored;
 	if (params.IsNull(1)) return MRES_Ignored;
 	int subject = params.Get(1);
+	// Frogs (eternal_sentinel) and anything else flagged notarget aren't worth a look.
+	if (subject >= 1 && subject <= MaxClients && IsClientInGame(subject) && (GetEntityFlags(subject) & FL_NOTARGET))
+	{
+		ret.Value = true;
+		return MRES_Override;
+	}
 	if (subject < 1 || subject > MaxClients || !IsClientInGame(subject) || TF2_GetPlayerClass(subject) != TFClass_Spy) return MRES_Ignored;
 	if (GetGameTime() - g_DecloakAt[subject] < g_DecloakDelay[subject])
 	{

@@ -5,32 +5,39 @@
 	{
 		"#format"	"{1:s},{2:s},{3:s}"
 		"en"		"{olive}{1} {default}version {2} - By {olive}{3}{default}"
+		"pt"		"{olive}{1} {default}versão {2} - por {olive}{3}{default}"
 	}
 	"Announce_Command"
 	{
 		"en"		"{lightgreen}[TF2] {default}To change your equipped model, type {olive}/equip{default} in chat or {olive}equip{default} in console."	
+		"pt"		"{gold}[RedeEternalBR] {default}Para trocar seu modelo, digite {olive}!mm{default} no chat."
 	}
 	
 	// ==== MENUS ===========================================================
 	"Menu_Main"
 	{
 		"en"		"Model Manager"
+		"pt"		"Modelos"
 	}
 	"Menu_Equip"
 	{
 		"en"		"Equip model"
+		"pt"		"Escolher modelo"
 	}
 	"Menu_Remove"
 	{
 		"en"		"Remove equipped model"
+		"pt"		"Tirar o modelo"
 	}
 	"Menu_RemoveAll"
 	{
 		"en"		"Remove all equipped models"
+		"pt"		"Tirar todos os modelos"
 	}
 	"Menu_SelectItem"
 	{
 		"en"		"Select model to equip"
+		"pt"		"Escolha o modelo"
 	}
 	
 	// ==== MESSAGES ========================================================
@@ -38,53 +45,65 @@
 	{
 		"#format"	"{1:s}"
 		"en"		"{lightgreen}[TF2] {default}You've equipped yourself with \"{olive}{1}{default}\"."
+		"pt"		"{gold}[RedeEternalBR] {default}Você agora está de \"{olive}{1}{default}\"."
 	}
 	"Message_RemovedItem"
 	{
 		"en"		"{lightgreen}[TF2] {default}You've removed your equipped model."
+		"pt"		"{gold}[RedeEternalBR] {default}Você tirou o seu modelo."
 	}
 	"Message_RemovedAllItems"
 	{
 		"en"		"{lightgreen}[TF2] {default}You've removed {olive}all{default} your equipped models."
+		"pt"		"{gold}[RedeEternalBR] {default}Você tirou {olive}todos{default} os seus modelos."
 	}
 	"Message_ForcedEquip"
 	{
 		"#format"	"{1:s}"
 		"en"		"{lightgreen}[TF2] {default}An {olive}administrator{default} has forced a model onto you: {olive}\"{1}\" {default}."
+		"pt"		"{gold}[RedeEternalBR] {default}Um {olive}admin{default} colocou um modelo em você: {olive}\"{1}\"{default}."
 	}
 	"Message_ForcedRemove"
 	{
 		"en"		"{lightgreen}[TF2] {default}An {olive}administrator{default} has removed your equipped model."
+		"pt"		"{gold}[RedeEternalBR] {default}Um {olive}admin{default} tirou o seu modelo."
 	}
 	"Message_Locked"
 	{
 		"en"		"{lightgreen}[TF2] {default}An {olive}administrator{default} has {olive}locked{default} your model."
+		"pt"		"{gold}[RedeEternalBR] {default}Um {olive}admin{default} {olive}travou{default} o seu modelo."
 	}
 	"Message_Unlocked"
 	{
 		"en"		"{lightgreen}[TF2] {default}An {olive}administrator{default} has {olive}unlocked{default} your model."
+		"pt"		"{gold}[RedeEternalBR] {default}Um {olive}admin{default} {olive}destravou{default} o seu modelo."
 	}
 	"Message_Override_On"
 	{
 		"en"		"{lightgreen}[TF2] {default}An {olive}administrator{default} has activated {olive}restriction override{default} on you."
+		"pt"		"{gold}[RedeEternalBR] {default}Um {olive}admin{default} liberou para você os modelos com {olive}restrição{default}."
 	}
 	"Message_Override_Off"
 	{
 		"en"		"{lightgreen}[TF2] {default}An {olive}administrator{default} has deactivated {olive}restriction override{default} on you."
+		"pt"		"{gold}[RedeEternalBR] {default}Um {olive}admin{default} tirou a sua liberação de modelos com {olive}restrição{default}."
 	}
 	
 	// ==== ERRORS ==========================================================
 	"Error_AccessLevel"
 	{
 		"en"		"{lightgreen}[TF2] {default}You don't have the required {olive}access level{default} to use this command."
+		"pt"		"{gold}[RedeEternalBR] {default}Você não tem {olive}permissão{default} para usar este comando."
 	}
 	"Error_EquipmentLocked"
 	{
 		"en"		"{lightgreen}[TF2] {default}You can't change your model right now: {olive}an administrator has locked your model{default}."
+		"pt"		"{gold}[RedeEternalBR] {default}Você não pode trocar de modelo agora: {olive}um admin travou o seu modelo{default}."
 	}
 	"Error_CantWear"
 	{
 		"#format"	"{1:N}"
 		"en"		"{lightgreen}[TF2] {default}* {olive}Error: {default}Player \"{olive}{1}{default}\" isn't suitable to equip that item."
+		"pt"		"{gold}[RedeEternalBR] {default}{olive}Erro:{default} \"{olive}{1}{default}\" não pode usar esse modelo."
 	}
 }

@@ -2,42 +2,70 @@
 {
     "1"
     {
-        "chat"      "{unique}[RedeEternalBR] {default}Now playing {lightgreen}{currentmap}{default}, {lightgreen}{timeleft}{default} left. Next map: {lightgreen}{nextmap}{default}."
+        "chat"      "{gold}[RedeEternalBR] {default}Mapa atual: {lightgreen}{currentmap}{default}, faltam {lightgreen}{timeleft}{default}. Próximo: {lightgreen}{nextmap}{default}."
     }
     "2"
     {
-        "chat"      "{unique}[RedeEternalBR] {default}Tired of this map? Type {skyblue}!rtv{default} to start a vote. It uses the in-game vote panel, answer with {skyblue}F1{default}/{skyblue}F2{default}."
+        "chat"      "{gold}[RedeEternalBR] {default}Cansou do mapa? Digite {skyblue}!rtv{default} para abrir uma votação. Ela usa o painel de voto do jogo: responda com {skyblue}F1{default}/{skyblue}F2{default}."
     }
     "3"
     {
-        "chat"      "{unique}[RedeEternalBR] {default}Type {skyblue}!nominate{default} to put a map on the next vote. Custom maps download automatically."
+        "chat"      "{gold}[RedeEternalBR] {default}Digite {skyblue}!nominate{default} para colocar um mapa na próxima votação. Mapas da comunidade baixam sozinhos."
     }
     "4"
     {
-        "chat"      "{unique}[RedeEternalBR] {default}Type {skyblue}!mm{default} to pick a custom player model."
+        "chat"      "{gold}[RedeEternalBR] {default}Digite {skyblue}!mm{default} para escolher um modelo de personagem."
     }
     "5"
     {
-        "chat"      "{unique}[RedeEternalBR] {default}Bots fill the empty slots and leave as players join. They run {strange}TF2 Bot Overhaul{default}, so expect a fight."
+        "chat"      "{gold}[RedeEternalBR] {default}Os bots ocupam as vagas vazias e saem quando entra gente. Eles usam o {orange}TF2 Bot Overhaul{default}, então prepare-se para apanhar."
     }
     "6"
     {
-        "chat"      "{unique}[RedeEternalBR] {default}Quick info: type {skyblue}nextmap{default}, {skyblue}timeleft{default}, {skyblue}currentmap{default} or {skyblue}thetime{default} in chat."
+        "chat"      "{gold}[RedeEternalBR] {default}Atalhos: {skyblue}!proximomapa{default}, {skyblue}!tempo{default}, {skyblue}!mudarmapa{default}, {skyblue}!indicar{default}, {skyblue}!equipamento{default} e {skyblue}!ajuda{default}. Os nomes em inglês também funcionam."
     }
     "7"
     {
-        "chat"      "{unique}[RedeEternalBR] {default}Want to fight robots? Type {skyblue}!mode{default} to vote for {lightgreen}Mann vs. Machine{default}."
+        "chat"      "{gold}[RedeEternalBR] {default}Quer trocar de modo ({lightgreen}Vanilla{default}, {lightgreen}Mann vs. Machine{default} ou {lightgreen}Versus Saxton Hale{default})? Digite {skyblue}!modo{default} para votar."
     }
     "8"
     {
-        "chat"      "{unique}[RedeEternalBR] {default}Type {skyblue}!commands{default} for a menu of everything you can do here."
+        "chat"      "{gold}[RedeEternalBR] {default}Digite {skyblue}!comandos{default} para ver tudo o que dá para fazer aqui."
     }
     "9"
     {
-        "chat"      "{unique}[RedeEternalBR] {default}Want a specific map? Press {skyblue}ESC{default} > {skyblue}Call Vote{default} > {skyblue}Change Map{default}. Everyone votes, {skyblue}F2{default} keeps the current map."
+        "chat"      "{gold}[RedeEternalBR] {default}Quer um mapa específico? {skyblue}ESC{default} > {skyblue}Call Vote{default} > {skyblue}Change Map{default}. Todo mundo vota; {skyblue}F2{default} mantém o mapa atual."
     }
     "10"
     {
-        "chat"      "{unique}[RedeEternalBR] {default}Mods, HUDs, settings and servers in one place: get the {lightgreen}Eternal{default} launcher, free for Windows and Linux. Type {skyblue}!launcher{default} to see it."
+        "chat"      "{gold}[RedeEternalBR] {default}Mods, HUDs, configurações e servidores num lugar só: baixe o launcher {lightgreen}Eternal{default}, grátis para Windows e Linux. Digite {skyblue}!launcher{default} para ver."
+    }
+    "11"
+    {
+        "chat"      "{gold}[RedeEternalBR] {default}Monte seu loadout: {skyblue}!items{default} dá qualquer arma ou cosmético do jogo, e {skyblue}!loadout{default} mostra o que você escolheu."
+    }
+    "12"
+    {
+        "chat"      "{gold}[RedeEternalBR] {default}Time desequilibrado no Vanilla? Digite {skyblue}!scramble{default} (ou {skyblue}!embaralhar{default}) para votar e misturar os times."
+    }
+    "13"
+    {
+        "chat"      "{gold}[RedeEternalBR] {default}No MvM, quando todo mundo comprar os upgrades, digite {skyblue}!iniciar{default} para começar a wave."
+    }
+    "14"
+    {
+        "chat"      "{gold}[RedeEternalBR] {default}No Versus Saxton Hale, digite {skyblue}!hale{default} para ver sua posição na fila do chefe, os chefes e as mudanças de cada classe."
+    }
+    "15"
+    {
+        "chat"      "{gold}[RedeEternalBR] {default}Cheater aqui não fica: o servidor detecta sozinho, congela e todo mundo vota entre {red}kick{default} e {lightgreen}virar sapo{default}."
+    }
+    "16"
+    {
+        "chat"      "{gold}[RedeEternalBR] {default}Digite {skyblue}!regras{default} para ver as regras e a tela de boas-vindas de novo."
+    }
+    "17"
+    {
+        "chat"      "{gold}[RedeEternalBR] {default}{gold}VIPs{default} e admins ganham {gold}unusual{default}, {gold}australium{default}, {gold}killstreak{default} e {gold}tinta{default} nos itens do {skyblue}!loadout{default}."
     }
 }

@@ -2,7 +2,7 @@
 
 This is everything behind RedeEternalBR, the Team Fortress 2 server I run at home: the plugins I wrote,
 the configs and the scripts that keep it going. Most of the time it's vanilla with bots filling
-the empty slots, and it can switch to Mann vs. Machine whenever people want to fight robots.
+the empty slots, and it can switch to Mann vs. Machine or Versus Saxton Hale whenever people want.
 
 It runs on a small Linux box with no open ports. Players join through Steam networking (FakeIP)
 and custom content is served over HTTPS.
@@ -18,9 +18,12 @@ and custom content is served over HTTPS.
 
 | Plugin | What it does |
 |---|---|
-| `eternal` | Vanilla and MvM modes. The mode follows the map (`mvm_*` is MvM), so `!mode` starts a vote to switch, admins use `sm_setmode <vanilla\|mvm> [map]`, and each mode runs its own cfg from `cfg/eternal/`. In MvM the wave starts with `!start` instead of the ready button, so nobody is left on the loading screen. Also `!commands`, `!motd`, `!launcher`, the Call Vote map vote as a plain yes/no, and the first bot on an empty server. |
+| `eternal` | Vanilla, MvM and Versus Saxton Hale modes. The mode follows the map (`mvm_*` is MvM, `vsh_*` and `arena_*` are VSH), so `!mode` starts a vote to switch, admins use `sm_setmode <vanilla\|mvm\|vsh> [map]`, and each mode runs its own cfg from `cfg/eternal/` and its own map list, which `!rtv` and `!nominate` follow too. When `!mode` passes, a second vote picks the map, and every 30 minutes (`eternal_mode_autovote`) the server asks whether to switch or stay. In MvM the wave starts with `!start` instead of the ready button, so nobody is left on the loading screen: RED votes on it, then a countdown runs on screen (`eternal_start_countdown`). Robots taken by the head with the Eyelander always give a head. In vanilla, `!scramble` votes to mix the teams. The Call Vote kick is on, but admins can't be voted out. Also `!commands`, `!motd`, `!launcher`, the Call Vote map vote as a plain yes/no, and the first bot on an empty server. Player text is in Portuguese, with aliases like `!modo`, `!iniciar`, `!comandos` and `!regras`. |
 | `tf2_modelmanager` | Players pick a custom model for their class with `!mm`. My fork of FlaminSarge's Model Manager: models load from a main list plus drop-in files, the choice is saved by name, and bots (MvM robots included) are left alone. |
 | `eternal_sentinel` | Known cheaters join frozen and can't hurt anyone, and everyone else votes to kick them or turn them into a frog. See [Known cheaters](#known-cheaters). |
+| `eternal_loadout` | `!items` (or `!itens`) and `!loadout`: any weapon or cosmetic from the game, per class, saved between visits. VIPs and admins also pick unusual effects, Australium, professional killstreaks and paint for each item. `scripts/items-export.py` builds the item and effect lists from the server's `items_game.txt` on every install and TF2 update. In VSH only cosmetics apply, since VSH balances the weapons itself. |
+| `eternal_gifts` | Extra cosmetics for given SteamIDs, from `configs/eternal_gifts.cfg` (server only; see the `.example`). Also keeps the VIP list: `sm_vip`, `sm_unvip` and `sm_vips` (root admins), saved in `data/eternal/vips.txt`. |
+| `eternal_robots` | MvM robots spawn with a random stock hat of their class, and some giants with an unusual effect. Only stock items, so nobody downloads anything, and robots the mission already dressed are left alone. |
 | `atlas_botskills` | Bots call out spies and sentries, react to taunts, pyros put out teammates, medics and engineers defend themselves. |
 | `atlas_behavior` | Changes bot behaviour from inside their own decision tree (needs the Actions extension). |
 | `atlas_perception` | Bots notice things more like people: a spy takes a moment to be seen after decloaking, exposed spies are remembered, snipers react with a delay. |
@@ -69,7 +72,7 @@ Workshop maps carry their nav as `maps/embed.nav`, which the game only reads for
 
 ## Known cheaters
 
-Someone is a known cheater when they're on TF2 Sentinel with high or very high confidence, or when this server already caught them. They aren't banned. They join frozen, nothing they do deals damage, and the players get a vote: kick them, or turn them into a frog with BeFrog. If nobody votes, it's a frog. Medium confidence only gets a note in chat; low and unscored entries are ignored.
+Someone is a known cheater when they're on TF2 Sentinel with high or very high confidence, or when this server already caught them. They aren't banned. They join frozen, nothing they do deals damage, and the players get a vote: kick them, or turn them into a frog with BeFrog. If nobody votes, it's a frog. A frog sees itself in third person, can't die, can't block anyone (players walk through it), and bots, sentries and Medics leave it alone. StAC detections land in the same vote instead of a ban. Everyone gets the news in the middle of the screen. Medium confidence only gets a note in chat; low and unscored entries are ignored.
 
 Bans for cheating (StAC, or an admin ban whose reason says cheat, aimbot, hack and so on) don't turn into real bans. The player is kicked and remembered in `addons/sourcemod/data/eternal/cheaters.txt`, so they go through the vote every time they come back. Other bans work as usual.
 
@@ -103,6 +106,19 @@ TF2_RCON_PASSWORD=""
 TF2_SV_PASSWORD=""
 ```
 
+FastDL can also live on a Cloudflare R2 bucket, which is much faster for players than this
+machine: put the bucket's keys in `/srv/tf2/r2.env` (see `scripts/fastdl-r2.sh`), install rclone,
+point `TF2_FASTDL_URL` at the bucket's public URL and every deploy mirrors the files there.
+
+### Versus Saxton Hale
+
+VSH is [VSH Rewrite](https://github.com/redsunservers/VSH-Rewrite) with
+[TF2Attributes](https://github.com/FlaminSarge/tf2attributes) and
+[TF Econ Data](https://github.com/nosoop/SM-TFEconData). They aren't in this repo: the plugin,
+gamedata and configs go into SourceMod and the sounds, models and materials into
+`tf/custom/eternal_vsh`, with the server stopped. Maps are community VSH maps from the Workshop
+(`cfg/mapcycle_vsh.txt`); TF2's own VScript VSH maps don't work with the plugin.
+
 Updating the game is `scripts/update-tf2.sh`. It also adds any new official MvM map to
 `mapcycle_mvm.txt`.
 
@@ -113,10 +129,11 @@ Updating the game is `scripts/update-tf2.sh`. It also adds any new official MvM 
 - The welcome page uses the Barlow fonts (SIL Open Font License, `server/motd/assets/OFL.txt`) and the look of the Eternal launcher site.
 - MvM missions come from their authors through Potato's and LazyPurple's archives; sigsegv-mvm is by sigsegv, rafradek and Potato.
 - Frogs come from BeFrog by reBane, which needs [TF2 Utils](https://github.com/nosoop/SM-TFUtils) by nosoop.
+- Versus Saxton Hale is VSH Rewrite by 42, Kenzzer and Red Sun; effects and VIP items use TF2Attributes by FlaminSarge and TF Econ Data by nosoop.
 - Votes use [NativeVotes](https://github.com/sapphonie/sourcemod-nativevotes-updated), the anticheat is [StAC](https://github.com/sapphonie/StAC-tf2) and chat ads come from [Advertisements](https://github.com/ErikMinekus/sm-advertisements).
 - The bots run TF2 Bot Overhaul's configs, navs and its Give Bots plugins, which aren't in this repo.
 - The model importer reads and rewrites VPK and MDL files with [valve-parsers](https://github.com/cueki/valve-parsers), and the way it moves materials comes from [casual-pre-loader](https://github.com/cueki/casual-pre-loader).
-- `plugins/scripting/include` has copies of the morecolors, NativeVotes, Actions and SteamWorks includes so the plugins build on their own.
+- `plugins/scripting/include` has copies of the morecolors, NativeVotes, Actions, SteamWorks and TF2Attributes includes so the plugins build on their own.
 
 ## License
 

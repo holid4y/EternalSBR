@@ -134,6 +134,7 @@ enum struct BodygroupDef
 static const char g_sMenuCommands[][] =
 {
     "models",
+    "modelos",
     "equipmodels",
     "equip",
     "mm",
@@ -1769,11 +1770,11 @@ public Action Cmd_LockEquipment(int client, int args)
 
     if (tnIsMl)
     {
-        ReplyToCommand(client, "[TF2] %s model for %t", lockState ? "Locked" : "Unlocked", targetName);
+        ReplyToCommand(client, "[RedeEternalBR] Modelo %s para %t", lockState ? "travado" : "destravado", targetName);
     }
     else
     {
-        ReplyToCommand(client, "[TF2] %s model for %s", lockState ? "Locked" : "Unlocked", targetName);
+        ReplyToCommand(client, "[RedeEternalBR] Modelo %s para %s", lockState ? "travado" : "destravado", targetName);
     }
 
     return Plugin_Handled;
@@ -1829,11 +1830,11 @@ public Action Cmd_OverrideEquipment(int client, int args)
 
     if (tnIsMl)
     {
-        ReplyToCommand(client, "[TF2] %s model override for %t", overrideState ? "Enabled" : "Disabled", targetName);
+        ReplyToCommand(client, "[RedeEternalBR] Liberação de modelos %s para %t", overrideState ? "ligada" : "desligada", targetName);
     }
     else
     {
-        ReplyToCommand(client, "[TF2] %s model override for %s", overrideState ? "Enabled" : "Disabled", targetName);
+        ReplyToCommand(client, "[RedeEternalBR] Liberação de modelos %s para %s", overrideState ? "ligada" : "desligada", targetName);
     }
 
     return Plugin_Handled;

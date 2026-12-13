@@ -84,4 +84,3 @@ pl_blocked_b16
 pl_thundermountain_enh_rc1b
 pl_upward_night
 tow_tetsudo_b8
-vsh_expedition_rc3

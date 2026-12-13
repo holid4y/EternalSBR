@@ -8,6 +8,10 @@
 //           "30835"    "pyro"     // item definition index, class (or "all")
 //       }
 //   }
+//
+// It also keeps the VIP list (data/eternal/vips.txt, one steamid64 per line, server only).
+// VIPs get the custom1 flag, which opens the VIP effects in !loadout.
+//   sm_vip <player|steamid64>    sm_unvip <player|steamid64>    sm_vips
 #include <sourcemod>
 #include <sdktools>
 #include <tf2_stocks>
@@ -20,18 +24,200 @@ public Plugin myinfo =
 {
     name        = "Eternal Gifts",
     author      = "RedeEternalBR",
-    description = "Gives chosen players extra cosmetics",
-    version     = "1.0",
+    description = "Gives chosen players extra cosmetics and keeps the VIP list",
+    version     = "1.1",
     url         = "https://github.com/holid4y/EternalSBR"
 };
 
 KeyValues g_Gifts = null;
+StringMap g_Vips = null;            // steamid64 -> name when added
+char g_sVipPath[PLATFORM_MAX_PATH];
 
 public void OnPluginStart()
 {
     HookEvent("post_inventory_application", Event_Inventory, EventHookMode_Post);
-    RegAdminCmd("sm_gifts_reload", Cmd_Reload, ADMFLAG_CONFIG, "Reloads configs/eternal_gifts.cfg.");
+    RegAdminCmd("sm_gifts_reload", Cmd_Reload, ADMFLAG_CONFIG, "Recarrega o configs/eternal_gifts.cfg.");
     LoadGifts();
+
+    RegAdminCmd("sm_vip", Cmd_Vip, ADMFLAG_ROOT, "sm_vip <jogador|steamid64>: dá VIP.");
+    RegAdminCmd("sm_unvip", Cmd_Unvip, ADMFLAG_ROOT, "sm_unvip <jogador|steamid64>: tira o VIP.");
+    RegAdminCmd("sm_vips", Cmd_Vips, ADMFLAG_ROOT, "Lista os VIPs.");
+    g_Vips = new StringMap();
+    BuildPath(Path_SM, g_sVipPath, sizeof(g_sVipPath), "data/eternal/vips.txt");
+    LoadVips();
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && IsClientAuthorized(i))
+        {
+            OnClientPostAdminCheck(i);
+        }
+    }
+}
+
+// VIPs
+
+void LoadVips()
+{
+    g_Vips.Clear();
+    File file = OpenFile(g_sVipPath, "r");
+    if (file == null)
+    {
+        return;
+    }
+    char line[128], id[32];
+    while (file.ReadLine(line, sizeof(line)))
+    {
+        TrimString(line);
+        int rest = BreakString(line, id, sizeof(id));
+        if (id[0] == '\0' || id[0] == '/')
+        {
+            continue;
+        }
+        if (rest == -1)
+        {
+            g_Vips.SetString(id, "");
+        }
+        else
+        {
+            g_Vips.SetString(id, line[rest]);
+        }
+    }
+    delete file;
+}
+
+void SaveVips()
+{
+    char dir[PLATFORM_MAX_PATH];
+    BuildPath(Path_SM, dir, sizeof(dir), "data/eternal");
+    if (!DirExists(dir))
+    {
+        CreateDirectory(dir, 511);
+    }
+    File file = OpenFile(g_sVipPath, "w");
+    if (file == null)
+    {
+        LogError("Could not write %s", g_sVipPath);
+        return;
+    }
+    StringMapSnapshot snap = g_Vips.Snapshot();
+    char id[32], name[96];
+    for (int i = 0; i < snap.Length; i++)
+    {
+        snap.GetKey(i, id, sizeof(id));
+        g_Vips.GetString(id, name, sizeof(name));
+        file.WriteLine("%s %s", id, name);
+    }
+    delete snap;
+    delete file;
+}
+
+public void OnClientPostAdminCheck(int client)
+{
+    char id[32];
+    if (!IsFakeClient(client) && GetClientAuthId(client, AuthId_SteamID64, id, sizeof(id)) && g_Vips.ContainsKey(id))
+    {
+        AddUserFlags(client, Admin_Custom1);
+    }
+}
+
+// A player on the server, or a steamid64 for someone who isn't.
+bool ResolveVip(int client, char[] id, int maxlen, char[] name, int namelen, int &target)
+{
+    char arg[64];
+    GetCmdArgString(arg, sizeof(arg));
+    StripQuotes(arg);
+    TrimString(arg);
+    target = 0;
+    if (strlen(arg) == 17 && StrContains(arg, "7656") == 0)
+    {
+        strcopy(id, maxlen, arg);
+        strcopy(name, namelen, "");
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            char other[32];
+            if (IsClientInGame(i) && GetClientAuthId(i, AuthId_SteamID64, other, sizeof(other)) && StrEqual(other, id))
+            {
+                target = i;
+            }
+        }
+        return true;
+    }
+    target = FindTarget(client, arg, true, false);
+    if (target == -1 || !GetClientAuthId(target, AuthId_SteamID64, id, maxlen))
+    {
+        target = 0;
+        return false;
+    }
+    GetClientName(target, name, namelen);
+    return true;
+}
+
+public Action Cmd_Vip(int client, int args)
+{
+    char id[32], name[96];
+    int target;
+    if (args < 1)
+    {
+        ReplyToCommand(client, "Uso: sm_vip <jogador|steamid64>");
+        return Plugin_Handled;
+    }
+    if (!ResolveVip(client, id, sizeof(id), name, sizeof(name), target))
+    {
+        return Plugin_Handled;
+    }
+    g_Vips.SetString(id, name);
+    SaveVips();
+    if (target > 0)
+    {
+        AddUserFlags(target, Admin_Custom1);
+        PrintToChat(target, "\x07FFD700[RedeEternalBR]\x01 Agora você é \x07FFD700VIP\x01! Veja os efeitos no !loadout.");
+    }
+    LogAction(client, target > 0 ? target : -1, "\"%L\" made %s a VIP", client, id);
+    ReplyToCommand(client, "[RedeEternalBR] %s agora é VIP.", name[0] ? name : id);
+    return Plugin_Handled;
+}
+
+public Action Cmd_Unvip(int client, int args)
+{
+    char id[32], name[96];
+    int target;
+    if (args < 1)
+    {
+        ReplyToCommand(client, "Uso: sm_unvip <jogador|steamid64>");
+        return Plugin_Handled;
+    }
+    if (!ResolveVip(client, id, sizeof(id), name, sizeof(name), target))
+    {
+        return Plugin_Handled;
+    }
+    if (!g_Vips.Remove(id))
+    {
+        ReplyToCommand(client, "[RedeEternalBR] %s não é VIP.", name[0] ? name : id);
+        return Plugin_Handled;
+    }
+    SaveVips();
+    if (target > 0)
+    {
+        RemoveUserFlags(target, Admin_Custom1);
+    }
+    LogAction(client, target > 0 ? target : -1, "\"%L\" removed VIP from %s", client, id);
+    ReplyToCommand(client, "[RedeEternalBR] %s não é mais VIP.", name[0] ? name : id);
+    return Plugin_Handled;
+}
+
+public Action Cmd_Vips(int client, int args)
+{
+    StringMapSnapshot snap = g_Vips.Snapshot();
+    char id[32], name[96];
+    ReplyToCommand(client, "[RedeEternalBR] %d VIP(s):", snap.Length);
+    for (int i = 0; i < snap.Length; i++)
+    {
+        snap.GetKey(i, id, sizeof(id));
+        g_Vips.GetString(id, name, sizeof(name));
+        ReplyToCommand(client, "  %s %s", id, name);
+    }
+    delete snap;
+    return Plugin_Handled;
 }
 
 void LoadGifts()
@@ -49,7 +235,7 @@ void LoadGifts()
 public Action Cmd_Reload(int client, int args)
 {
     LoadGifts();
-    ReplyToCommand(client, "[RedeEternalBR] Gifts reloaded.");
+    ReplyToCommand(client, "[RedeEternalBR] Presentes recarregados.");
     return Plugin_Handled;
 }
 

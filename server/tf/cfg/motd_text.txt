@@ -1,9 +1,22 @@
-RedeEternalBR - community TF2 from Brazil
+RedeEternalBR - TF2 da comunidade, direto do Brasil
+Vanilla++, Mann vs. Machine e Versus Saxton Hale
 
-!mode       vote between vanilla and Mann vs. Machine
-!mm         pick a custom player model
-!rtv        vote to change the map
-!commands   everything you can do here
-!launcher   get the Eternal launcher
+COMANDOS NO CHAT
+!modo        vota para trocar de modo (Vanilla, MvM ou VSH)
+!items       qualquer arma ou cosmetico do jogo, salvo por classe
+!loadout     ve e tira os itens que voce escolheu
+!mm          escolhe um modelo de personagem
+!rtv         vota para trocar de mapa (!nominate indica um mapa)
+!iniciar     no MvM, comeca a wave quando todos estiverem prontos
+!comandos    menu com tudo o que da para fazer aqui
+!regras      mostra esta tela de novo
 
-No cheats: known cheaters join frozen and the server votes to kick them or turn them into a frog.
+REGRAS DA CASA
+- Respeito. Zoeira pode, perseguir os outros nao.
+- Sem cheat. Cheater conhecido entra congelado e o servidor vota:
+  kick, ou passar o resto do mapa como sapo.
+- Mapas e modelos baixam sozinhos. Se algo aparecer como erro,
+  digite cl_downloadfilter all no console e entre de novo.
+- VIPs ganham unusual, australium, killstreak e tinta no !loadout.
+
+Launcher Eternal (mods, HUDs e servidores): digite !launcher

@@ -1,0 +1,14 @@
+// Versus Saxton Hale: community maps from the Workshop, made for the VSH plugin
+// (tf_logic_arena, no VScript), each with a nav mesh for the bots.
+vsh_brewery_v4
+vsh_egyptyspot_v2
+vsh_estate_v1
+vsh_manncohq_v16
+vsh_rattyspot_b6
+vsh_streets_v3
+vsh_skyhigh_resort_b8
+vsh_barnyard_b2
+vsh_cosmos_b5
+vsh_06_military_area_nemesis_v02
+vsh_crevice_b5
+vsh_rockslide_2
