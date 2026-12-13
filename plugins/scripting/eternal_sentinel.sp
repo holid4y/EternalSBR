@@ -52,6 +52,36 @@ public Plugin myinfo =
     url         = "https://github.com/holid4y/EternalSBR"
 };
 
+// StAC bans through SourceBans++ when that native exists. Providing it here means a detection
+// lands in the vote instead of a ban: BanClient would kick them no matter what OnBanClient says.
+public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
+{
+    CreateNative("SBPP_BanPlayer", Native_BanPlayer);
+    return APLRes_Success;
+}
+
+public any Native_BanPlayer(Handle plugin, int numParams)
+{
+    int client = GetNativeCell(2);
+    char reason[256];
+    GetNativeString(4, reason, sizeof(reason));
+    if (client < 1 || client > MaxClients || !IsClientInGame(client))
+    {
+        return 0;
+    }
+
+    char id[64];
+    if (GetClientAuthId(client, AuthId_SteamID64, id, sizeof(id)))
+    {
+        RememberCheater(id, reason);
+    }
+    if (g_Status[client] == Status_None)
+    {
+        StartPunishment(client, "caught by the anti-cheat");
+    }
+    return 0;
+}
+
 public void OnPluginStart()
 {
     g_cvVoteTime     = CreateConVar("eternal_cheater_vote_time", "25", "How long the kick/frog vote stays open, in seconds.", _, true, 10.0, true, 60.0);
