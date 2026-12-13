@@ -68,7 +68,8 @@ mkdir -p "$RUN_DIR"
 [[ -p $CONSOLE_FIFO ]] || { rm -f "$CONSOLE_FIFO"; mkfifo -m 600 "$CONSOLE_FIFO"; }
 exec 0<> "$CONSOLE_FIFO"
 
-cmd=(./srcds_run -game tf -console -norestart -secure -ip "$TF2_IP" -port "$TF2_PORT"
+# No VAC: cheaters are StAC's job (and eternal_sentinel's).
+cmd=(./srcds_run -game tf -console -norestart -insecure -ip "$TF2_IP" -port "$TF2_PORT"
      -enablefakeip -condebug +sv_use_steam_networking 1 +sv_lan 0
      +maxplayers "$TF2_MAXPLAYERS" +map "$TF2_MAP" "${args[@]}")
 [[ -n $TF2_EXTRA_ARGS ]] && cmd+=($TF2_EXTRA_ARGS)
