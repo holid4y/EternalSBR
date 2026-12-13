@@ -36,4 +36,8 @@
     {
         "chat"      "{unique}[RedeEternalBR] {default}Want a specific map? Press {skyblue}ESC{default} > {skyblue}Call Vote{default} > {skyblue}Change Map{default}. Everyone votes, {skyblue}F2{default} keeps the current map."
     }
+    "10"
+    {
+        "chat"      "{unique}[RedeEternalBR] {default}Mods, HUDs, settings and servers in one place: get the {lightgreen}Eternal{default} launcher, free for Windows and Linux. Type {skyblue}!launcher{default} to see it."
+    }
 }

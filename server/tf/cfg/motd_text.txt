@@ -1,0 +1,9 @@
+RedeEternalBR - community TF2 from Brazil
+
+!mode       vote between vanilla and Mann vs. Machine
+!mm         pick a custom player model
+!rtv        vote to change the map
+!commands   everything you can do here
+!launcher   get the Eternal launcher
+
+No cheats: known cheaters join frozen and the server votes to kick them or turn them into a frog.

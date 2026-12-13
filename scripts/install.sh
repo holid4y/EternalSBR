@@ -48,6 +48,14 @@ cp -r "$REPO"/server/tf/. "$TF/"
 # Scripts.
 mkdir -p "$ROOT/scripts"
 cp "$REPO"/scripts/*.sh "$REPO"/scripts/*.py "$ROOT/scripts/"
+
+# Stand-in robot icons for missions whose own icons were never published.
+mkdir -p "$TF/custom/eternal_mvm"
+cp -r "$REPO"/server/mvm-icons/. "$TF/custom/eternal_mvm/"
+
+# Welcome page, served next to FastDL (start-tf2.sh points cfg/motd.txt at it).
+mkdir -p "$ROOT/fastdl/motd"
+cp -r "$REPO"/server/motd/. "$ROOT/fastdl/motd/"
 chmod 750 "$ROOT"/scripts/*
 
 echo "installed $(ls "$build"/*.smx | wc -l) plugins, configs and scripts"

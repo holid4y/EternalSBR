@@ -18,7 +18,7 @@ and custom content is served over HTTPS.
 
 | Plugin | What it does |
 |---|---|
-| `eternal` | Vanilla and MvM modes. The mode follows the map (`mvm_*` is MvM), so `!mode` starts a vote to switch, admins use `sm_setmode <vanilla\|mvm> [map]`, and each mode runs its own cfg from `cfg/eternal/`. In MvM it fills RED with bots up to `eternal_mvm_bots` players while someone is on, and they leave as people join. Also the `!commands` menu, the Call Vote map vote as a plain yes/no, and the first bot on an empty server. |
+| `eternal` | Vanilla and MvM modes. The mode follows the map (`mvm_*` is MvM), so `!mode` starts a vote to switch, admins use `sm_setmode <vanilla\|mvm> [map]`, and each mode runs its own cfg from `cfg/eternal/`. In MvM the wave starts with `!start` instead of the ready button, so nobody is left on the loading screen. Also `!commands`, `!motd`, `!launcher`, the Call Vote map vote as a plain yes/no, and the first bot on an empty server. |
 | `tf2_modelmanager` | Players pick a custom model for their class with `!mm`. My fork of FlaminSarge's Model Manager: models load from a main list plus drop-in files, the choice is saved by name, and bots (MvM robots included) are left alone. |
 | `eternal_sentinel` | Known cheaters join frozen and can't hurt anyone, and everyone else votes to kick them or turn them into a frog. See [Known cheaters](#known-cheaters). |
 | `atlas_botskills` | Bots call out spies and sentries, react to taunts, pyros put out teammates, medics and engineers defend themselves. |
@@ -49,6 +49,19 @@ Useful options: `--hide-cosmetics`, `--admin-only`, `--steamid <id>` (repeat for
 refits, gibs and robot models inside the mod are skipped, since the server can only swap the
 player model per person. The first import creates `tf/custom/eternal_models`, and srcds only
 picks up new custom folders when it starts, so restart once after that.
+
+## Community MvM missions
+
+Besides Valve's seven maps, MvM runs community maps from the Workshop with missions from public archives (Potato's [ArchiveAssets](https://github.com/potato-tf/ArchiveAssets) and the LazyPurple repository). Most of them need [sigsegv-mvm](https://github.com/potato-tf/sigsegv-mvm), which is installed on the server by hand; the vanilla cfg turns its gameplay changes off with `sig_vanilla_mode 1`.
+
+`server/mvm-missions.txt` lists the missions. `tools/mvm-missions.py` fetches each one with everything it uses (templates, scripts, robot icons, models, sounds) into `build/missions`, and the deploy copies that to `tf/custom/eternal_mvm` and rebuilds FastDL, so players download it all on their own. Icons that were never published get a stand-in from `server/mvm-icons` that points at the closest stock icon.
+
+```bash
+tools/.venv/bin/python tools/mvm-missions.py server/mvm-missions.txt build/missions
+tools/deploy.sh
+```
+
+Workshop maps carry their nav as `maps/embed.nav`, which the game only reads for maps loaded from the Workshop. Save it next to the map as `<map>.nav`, or the robots won't move.
 
 ## Known cheaters
 
@@ -93,6 +106,8 @@ Updating the game is `scripts/update-tf2.sh`. It also adds any new official MvM 
 
 - [SourceMod](https://www.sourcemod.net) and [Metamod:Source](https://www.metamodsource.net).
 - The Model Manager started as TF2 Equipment Manager by Damizean and Model Manager by FlaminSarge.
+- The welcome page uses the Barlow fonts (SIL Open Font License, `server/motd/assets/OFL.txt`) and the look of the Eternal launcher site.
+- MvM missions come from their authors through Potato's and LazyPurple's archives; sigsegv-mvm is by sigsegv, rafradek and Potato.
 - Frogs come from BeFrog by reBane, which needs [TF2 Utils](https://github.com/nosoop/SM-TFUtils) by nosoop.
 - Votes use [NativeVotes](https://github.com/sapphonie/sourcemod-nativevotes-updated), the anticheat is [StAC](https://github.com/sapphonie/StAC-tf2) and chat ads come from [Advertisements](https://github.com/ErikMinekus/sm-advertisements).
 - The bots run TF2 Bot Overhaul's configs, navs and its Give Bots plugins, which aren't in this repo.

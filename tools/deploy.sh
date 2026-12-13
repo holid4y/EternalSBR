@@ -20,3 +20,10 @@ if [[ -n ${SENTINEL_JSON:-} ]]; then
     rsync -t --chmod=F640 --rsync-path="sudo -n -u $GAME_USER rsync" build/sentinel.txt \
         "$SERVER:$GAME_DIR/tf/addons/sourcemod/data/eternal/sentinel.txt"
 fi
+
+# Community MvM missions (tools/mvm-missions.py); FastDL then picks up their assets.
+if [[ -d build/missions ]]; then
+    rsync -rt --chmod=D755,F644 --rsync-path="sudo -n -u $GAME_USER rsync" build/missions/ \
+        "$SERVER:$GAME_DIR/tf/custom/eternal_mvm/"
+    ssh "$SERVER" "sudo -n -u $GAME_USER bash $SERVER_ROOT/scripts/build-fastdl.sh" | tail -1
+fi

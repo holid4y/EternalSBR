@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RedeEternalBR</title>
+<style>
+@font-face { font-family: "Barlow"; src: url("assets/Barlow-Regular.ttf") format("truetype"); font-weight: 400; }
+@font-face { font-family: "Barlow"; src: url("assets/Barlow-SemiBold.ttf") format("truetype"); font-weight: 600; }
+@font-face { font-family: "Barlow Condensed"; src: url("assets/BarlowCondensed-ExtraBold.ttf") format("truetype"); font-weight: 800; }
+
+:root {
+  --bg: #15110E; --surface: #201A16; --raised: #2B231E;
+  --ink: #EEE4CC; --muted: #B9AA90; --accent: #CF6A32; --on-accent: #1B110A;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --text: "Barlow", Arial, sans-serif;
+  --radius: 3px;
+  --zigzag: polygon(0 0, 100% 0, 100% 100%, 96.43% calc(100% - 10px), 92.86% 100%, 89.29% calc(100% - 10px), 85.71% 100%, 82.14% calc(100% - 10px), 78.57% 100%, 75% calc(100% - 10px), 71.43% 100%, 67.86% calc(100% - 10px), 64.29% 100%, 60.71% calc(100% - 10px), 57.14% 100%, 53.57% calc(100% - 10px), 50% 100%, 46.43% calc(100% - 10px), 42.86% 100%, 39.29% calc(100% - 10px), 35.71% 100%, 32.14% calc(100% - 10px), 28.57% 100%, 25% calc(100% - 10px), 21.43% 100%, 17.86% calc(100% - 10px), 14.29% 100%, 10.71% calc(100% - 10px), 7.14% 100%, 3.57% calc(100% - 10px), 0 100%);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 400 15px/1.5 var(--text); }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1, h2, h3 { font-family: var(--display); font-weight: 800; text-transform: uppercase; line-height: 0.95; letter-spacing: -0.01em; }
+a { color: inherit; }
+
+.hero { background: var(--accent); color: var(--on-accent); padding: 18px 28px 34px; clip-path: var(--zigzag); }
+.bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.wordmark { display: flex; align-items: center; gap: 10px; font: 800 20px/1 var(--display); text-transform: uppercase; }
+.wordmark img { width: 36px; height: 36px; padding: 3px; background: var(--bg); border-radius: var(--radius); }
+.tag { font: 800 14px/1 var(--display); text-transform: uppercase; letter-spacing: 0.04em; background: var(--on-accent); color: var(--accent); padding: 6px 10px; border-radius: var(--radius); }
+.hero h1 { font-size: 54px; line-height: 0.88; }
+.hero p { margin-top: 10px; max-width: 560px; font-size: 16px; }
+
+main { padding: 26px 28px 30px; display: grid; gap: 26px; }
+h2 { font-size: 26px; margin-bottom: 12px; }
+
+.commands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cmd { background: var(--surface); border-radius: var(--radius); padding: 12px 14px; }
+.cmd b { display: block; font: 800 22px/1 var(--display); color: var(--accent); text-transform: uppercase; margin-bottom: 4px; }
+.cmd span { color: var(--muted); font-size: 14px; }
+
+.rules li { position: relative; padding-left: 18px; margin-bottom: 6px; }
+.rules li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 8px; height: 8px; background: var(--accent); }
+.rules strong { font-weight: 600; }
+
+.launcher { display: flex; gap: 20px; align-items: center; background: var(--ink); color: var(--bg); padding: 22px 24px 32px; clip-path: var(--zigzag); }
+.launcher img { width: 64px; height: 64px; flex: none; }
+.launcher h2 { margin-bottom: 6px; }
+.launcher p { font-size: 14px; }
+.button { display: inline-block; margin-top: 12px; padding: 12px 22px; background: var(--accent); color: var(--on-accent); border-radius: var(--radius); font: 800 20px/1 var(--display); text-transform: uppercase; text-decoration: none; }
+.button:hover { filter: brightness(1.12); }
+
+footer { padding: 0 28px 24px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="bar">
+    <span class="wordmark"><img src="assets/eternal.png" alt="">RedeEternalBR</span>
+    <span class="tag">Vanilla++ &middot; MvM</span>
+  </div>
+  <h1>Welcome,<br>mercenary</h1>
+  <p>Community TF2 from Brazil. Custom maps, bots that fill empty slots and leave as people join, and Mann vs. Machine whenever the server wants it.</p>
+</header>
+
+<main>
+  <section>
+    <h2>Type it in chat</h2>
+    <ul class="commands">
+      <li class="cmd"><b>!mode</b><span>Vote to switch between vanilla and Mann vs. Machine.</span></li>
+      <li class="cmd"><b>!mm</b><span>Pick a custom player model for your class.</span></li>
+      <li class="cmd"><b>!rtv &middot; !nominate</b><span>Rock the vote or put a map on the next one.</span></li>
+      <li class="cmd"><b>!commands</b><span>Everything you can do here, in one menu.</span></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>House rules</h2>
+    <ul class="rules">
+      <li><strong>Be decent.</strong> Trash talk is fine, harassment isn't.</li>
+      <li><strong>No cheats.</strong> Known cheaters join frozen and the server votes: kick, or live the rest of the map as a frog.</li>
+      <li><strong>Custom maps and models download by themselves.</strong> If something shows as an error, type <em>cl_downloadfilter all</em> in the console and rejoin.</li>
+    </ul>
+  </section>
+
+  <section class="launcher">
+    <img src="assets/eternal.png" alt="">
+    <div>
+      <h2>Play with Eternal</h2>
+      <p>Mods, HUDs, settings and servers for TF2, TF2 Classified and Gold Rush, all in one launcher. Free for Windows and Linux.</p>
+      <a class="button" href="https://holid4y.github.io/EternalTF2Launcher/">Get Eternal</a>
+    </div>
+  </section>
+</main>
+
+<footer>Type <strong>!launcher</strong> any time to open Eternal's page, or <strong>!motd</strong> to see this again.</footer>
+</body>
+</html>

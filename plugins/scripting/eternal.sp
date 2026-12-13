@@ -34,12 +34,15 @@ ConVar g_cvVoteTime;
 ConVar g_cvVoteCooldown;
 ConVar g_cvBotQuota;
 ConVar g_cvMvMBots;
+ConVar g_cvLauncherUrl;
 
 Mode g_CurrentMode = Mode_Vanilla;
 bool g_bNativeVotes = false;
 bool g_bCallVoteHooked = false;
 float g_fLastModeVote = -9999.0;
 char g_sPendingMap[PLATFORM_MAX_PATH];
+float g_fBotsSettleUntil = 0.0;   // after a bot is added or kicked, wait before counting again
+bool g_bStarting = false;          // !start is readying everyone, let those through
 
 public Plugin myinfo =
 {
@@ -56,7 +59,8 @@ public void OnPluginStart()
     g_cvCycle[Mode_MvM]     = CreateConVar("eternal_cycle_mvm", "cfg/mapcycle_mvm.txt", "Map list used when switching to MvM.");
     g_cvVoteTime            = CreateConVar("eternal_mode_vote_time", "20", "How long the mode vote stays open, in seconds.", _, true, 10.0, true, 60.0);
     g_cvVoteCooldown        = CreateConVar("eternal_mode_vote_cooldown", "300", "Seconds between two mode votes.", _, true, 0.0);
-    g_cvMvMBots             = CreateConVar("eternal_mvm_bots", "4", "In MvM, bots join RED until the team has this many players (0 = no bots). Only while a person is on the server.", _, true, 0.0, true, 6.0);
+    g_cvLauncherUrl         = CreateConVar("eternal_launcher_url", "https://holid4y.github.io/EternalTF2Launcher/", "Page !launcher opens.");
+    g_cvMvMBots             = CreateConVar("eternal_mvm_bots", "0", "In MvM, bots join RED until the team has this many players (0 = no bots). Only while a person is on the server.", _, true, 0.0, true, 6.0);
     AutoExecConfig(true, "eternal");
 
     g_cvBotQuota = FindConVar("tf_bot_quota");
@@ -65,6 +69,21 @@ public void OnPluginStart()
     RegAdminCmd("sm_setmode", Cmd_SetMode, ADMFLAG_CHANGEMAP, "sm_setmode <vanilla|mvm> [map]: switches mode right away.");
     RegConsoleCmd("sm_commands", Cmd_Commands, "Shows what players can do on the server.");
     RegConsoleCmd("sm_eternal_mode", Cmd_PrintMode, "Prints the current mode.");
+    RegConsoleCmd("sm_launcher", Cmd_Launcher, "Opens the Eternal launcher page.");
+    RegConsoleCmd("sm_motd", Cmd_Motd, "Shows the welcome page again.");
+    RegConsoleCmd("sm_start", Cmd_Start, "MvM: starts the wave once everyone is in.");
+    AddCommandListener(Listener_Ready, "tournament_player_readystate");
+
+    // Loaded in the middle of a map: pick up the mode now.
+    char map[PLATFORM_MAX_PATH];
+    if (GetCurrentMap(map, sizeof(map)) > 0)
+    {
+        g_CurrentMode = ModeOfMap(map);
+        if (g_CurrentMode == Mode_MvM)
+        {
+            CreateTimer(3.0, Timer_MvMBots, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+        }
+    }
 }
 
 public void OnAllPluginsLoaded()
@@ -155,6 +174,10 @@ public Action Timer_MvMBots(Handle timer)
     {
         return Plugin_Stop;
     }
+    if (GetGameTime() < g_fBotsSettleUntil)
+    {
+        return Plugin_Continue;
+    }
 
     int people = 0, redPeople = 0, redBots = 0, kickable = 0;
     for (int i = 1; i <= MaxClients; i++)
@@ -204,10 +227,12 @@ public Action Timer_MvMBots(Handle timer)
     if (redBots < want)
     {
         ServerCommand("tf_bot_add 1 red");
+        g_fBotsSettleUntil = GetGameTime() + 6.0;
     }
     else if (redBots > want && kickable != 0)
     {
         KickClient(kickable, "Making room");
+        g_fBotsSettleUntil = GetGameTime() + 6.0;
     }
     return Plugin_Continue;
 }
@@ -448,6 +473,96 @@ public Action Cmd_SetMode(int client, int args)
     return Plugin_Handled;
 }
 
+// MvM waves start with !start instead of the ready button, so nobody gets left behind
+// on the loading screen. !start readies the whole RED team through the game's own command.
+public Action Listener_Ready(int client, const char[] command, int argc)
+{
+    if (g_CurrentMode != Mode_MvM || g_bStarting || client == 0 || IsFakeClient(client))
+    {
+        return Plugin_Continue;
+    }
+    char arg[8];
+    GetCmdArg(1, arg, sizeof(arg));
+    if (StringToInt(arg) == 0)
+    {
+        return Plugin_Continue;   // un-readying is always fine
+    }
+    PrintToChat(client, "[RedeEternalBR] Type !start when everyone is in to start the wave.");
+    return Plugin_Handled;
+}
+
+public Action Cmd_Start(int client, int args)
+{
+    if (g_CurrentMode != Mode_MvM)
+    {
+        ReplyToCommand(client, "[RedeEternalBR] !start is for Mann vs. Machine.");
+        return Plugin_Handled;
+    }
+    if (client != 0 && GetClientTeam(client) != 2)
+    {
+        ReplyToCommand(client, "[RedeEternalBR] Join RED first.");
+        return Plugin_Handled;
+    }
+    if (GameRules_GetProp("m_bInWaitingForPlayers") || GameRules_GetRoundState() != RoundState_BetweenRounds)
+    {
+        ReplyToCommand(client, "[RedeEternalBR] The wave can only start between waves.");
+        return Plugin_Handled;
+    }
+
+    int loading = 0;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientConnected(i) && !IsFakeClient(i) && (!IsClientInGame(i) || GetClientTeam(i) < 2))
+        {
+            loading++;
+        }
+    }
+    if (loading > 0 && args == 0)
+    {
+        ReplyToCommand(client, "[RedeEternalBR] %d player(s) still loading or picking a team. Type !start again to go anyway, or wait.", loading);
+        // A second !start within 15 seconds goes ahead.
+        static float lastAsk = -100.0;
+        if (GetGameTime() - lastAsk > 15.0)
+        {
+            lastAsk = GetGameTime();
+            return Plugin_Handled;
+        }
+    }
+
+    g_bStarting = true;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && !IsFakeClient(i) && GetClientTeam(i) == 2)
+        {
+            FakeClientCommand(i, "tournament_player_readystate 1");
+        }
+    }
+    g_bStarting = false;
+    PrintToChatAll("[RedeEternalBR] %N started the wave.", client);
+    return Plugin_Handled;
+}
+
+public Action Cmd_Launcher(int client, int args)
+{
+    if (client == 0)
+    {
+        return Plugin_Handled;
+    }
+    char url[256];
+    g_cvLauncherUrl.GetString(url, sizeof(url));
+    ShowMOTDPanel(client, "Eternal", url, MOTDPANEL_TYPE_URL);
+    return Plugin_Handled;
+}
+
+public Action Cmd_Motd(int client, int args)
+{
+    if (client != 0)
+    {
+        ShowMOTDPanel(client, "RedeEternalBR", "motd", MOTDPANEL_TYPE_INDEX);
+    }
+    return Plugin_Handled;
+}
+
 public Action Cmd_PrintMode(int client, int args)
 {
     ReplyToCommand(client, "%s", g_sModeNames[g_CurrentMode]);
@@ -548,10 +663,16 @@ public Action Cmd_Commands(int client, int args)
     Menu menu = new Menu(Handler_Commands);
     menu.SetTitle("RedeEternalBR (%s)", g_sModeTitles[g_CurrentMode]);
     menu.AddItem("sm_mm", "Pick a custom player model (!mm)");
+    if (g_CurrentMode == Mode_MvM)
+    {
+        menu.AddItem("sm_start", "Start the wave (!start)");
+    }
     menu.AddItem("sm_mode", g_CurrentMode == Mode_MvM ? "Vote to go back to vanilla (!mode)" : "Vote to play MvM (!mode)");
     menu.AddItem("sm_rtv", "Vote to change the map (!rtv)");
     menu.AddItem("sm_nominate", "Nominate a map for the next vote (!nominate)");
     menu.AddItem("info", "Show the next map and time left");
+    menu.AddItem("sm_motd", "Welcome page and rules (!motd)");
+    menu.AddItem("sm_launcher", "Get the Eternal launcher (!launcher)");
     menu.Display(client, 30);
     return Plugin_Handled;
 }

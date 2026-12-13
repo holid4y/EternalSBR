@@ -1,0 +1,54 @@
+# Community MvM missions: <owner/repo> <path to the .pop>.
+# tools/mvm-missions.py fetches them and everything they use.
+
+# mvm_waterfront_rc4
+keimer9778/LazyPurple-MvM-Repository missions/Waterfront/mvm_waterfront_rc4_intermediate1.pop
+keimer9778/LazyPurple-MvM-Repository missions/Waterfront/mvm_waterfront_rc4_advanced1.pop
+keimer9778/LazyPurple-MvM-Repository missions/Waterfront/mvm_waterfront_rc4_normal_leaking_pipes.pop
+potato-tf/ArchiveAssets scripts/population/mvm_waterfront_rc4_int_h2_oh_no.pop
+potato-tf/ArchiveAssets scripts/population/mvm_waterfront_rc4_int_short_circuit.pop
+potato-tf/ArchiveAssets scripts/population/mvm_waterfront_rc4_adv_splash_zone.pop
+
+# mvm_underground_rc4
+keimer9778/LazyPurple-MvM-Repository missions/Underground/mvm_underground_rc4_intermediate.pop
+keimer9778/LazyPurple-MvM-Repository missions/Underground/mvm_underground_rc4_advanced1.pop
+potato-tf/ArchiveAssets scripts/population/mvm_underground_rc4_int_mining_machines.pop
+potato-tf/ArchiveAssets scripts/population/mvm_underground_rc4_adv_subterranean_skirmish.pop
+
+# mvm_coastrock_rc3
+potato-tf/ArchiveAssets scripts/population/mvm_coastrock_rc3_int_coral_crusher.pop
+potato-tf/ArchiveAssets scripts/population/mvm_coastrock_rc3_int_offcoast_invasion.pop
+potato-tf/ArchiveAssets scripts/population/mvm_coastrock_rc3_adv_cobalt_cruise.pop
+
+# mvm_quetzal_rc6b
+potato-tf/ArchiveAssets scripts/population/mvm_quetzal_rc6b_int_oaxaca_offense.pop
+potato-tf/ArchiveAssets scripts/population/mvm_quetzal_rc6b_int_dazed_disassembly.pop
+potato-tf/ArchiveAssets scripts/population/mvm_quetzal_rc6b_adv_aztec_aeriality.pop
+
+# mvm_casino_city_b8
+potato-tf/ArchiveAssets scripts/population/mvm_casino_city_b8_int_poker_pummel.pop
+potato-tf/ArchiveAssets scripts/population/mvm_casino_city_b8_int_midnight_gambling.pop
+potato-tf/ArchiveAssets scripts/population/mvm_casino_city_b8_adv_cashgrab_chaos.pop
+
+# mvm_cliffside_b9
+keimer9778/LazyPurple-MvM-Repository missions/Cliffside/mvm_cliffside_b9_intermediate1.pop
+keimer9778/LazyPurple-MvM-Repository missions/Cliffside/mvm_cliffside_b9_advanced1.pop
+potato-tf/ArchiveAssets scripts/population/mvm_cliffside_b9_adv_bionic_bits.pop
+
+# mvm_hideout_rc1
+keimer9778/LazyPurple-MvM-Repository missions/Hideout/mvm_hideout_rc1_int_covert_compromise.pop
+keimer9778/LazyPurple-MvM-Repository missions/Hideout/mvm_hideout_rc1_int_hazardous_hardware.pop
+
+# mvm_trailer
+keimer9778/LazyPurple-MvM-Repository missions/Trailer/mvm_trailer_adv_first_to_fall.pop
+
+# Robot icons some missions use that live in other Potato asset packs
+potato-tf/MemesAssets materials/hud/leaderboard_class_demo_spammer_giant.vmt
+potato-tf/MemesAssets materials/hud/leaderboard_class_heavy_accurate_lite.vmt
+potato-tf/MemesAssets materials/hud/leaderboard_class_medic_armored.vmt
+potato-tf/BB2Assets materials/hud/leaderboard_class_medic_kritz_armored_lite.vmt
+potato-tf/MemesAssets materials/hud/leaderboard_class_scout_fanowar.vmt
+potato-tf/BB2Assets materials/hud/leaderboard_class_scout_popper.vmt
+potato-tf/BB2Assets materials/hud/leaderboard_class_scout_sunstick_swordstone_giant.vmt
+potato-tf/MemesAssets materials/hud/leaderboard_class_soldier_escapeplan.vmt
+potato-tf/MemesAssets materials/hud/leaderboard_class_soldier_rocketwall.vmt
