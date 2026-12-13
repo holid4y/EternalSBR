@@ -16,6 +16,14 @@ static float g_vecTrail[MAXPLAYERS + 1][BOTS_TRAIL][3];
 static int g_iTrailCount[MAXPLAYERS + 1];
 static float g_flTrailNext;
 
+// eternal_sentinel's frogs and frozen cheaters (optional, the plugin may not be loaded)
+native bool Eternal_IsPunished(int client);
+
+bool Eternal_Punished(int iClient)
+{
+	return GetFeatureStatus(FeatureType_Native, "Eternal_IsPunished") == FeatureStatus_Available && Eternal_IsPunished(iClient);
+}
+
 void EternalBots_Reset(int iClient)
 {
 	g_flBotNextCheck[iClient] = 0.0;
@@ -23,6 +31,7 @@ void EternalBots_Reset(int iClient)
 	g_iBotJumps[iClient] = 0;
 	g_flBotStillSince[iClient] = GetGameTime();
 	g_iTrailCount[iClient] = 0;
+	g_flTrailNext = 0.0;	// game time starts over on every map
 }
 
 int EternalBots_CountAliveAttackBots()
@@ -110,10 +119,18 @@ static void EternalBots_AimUpAt(int iClient, int iTarget, float angles[3])
 	{
 		GetClientEyeAngles(iClient, vecAng);
 	}
-	vecAng[0] = -60.0;
+	// The jump scales the current horizontal speed: a boss standing still would only go straight
+	// up, so it gets a push toward the target first.
+	float vecFwd[3], vecVel[3];
+	vecAng[0] = 0.0;
 	vecAng[2] = 0.0;
+	GetAngleVectors(vecAng, vecFwd, NULL_VECTOR, NULL_VECTOR);
+	GetEntPropVector(iClient, Prop_Data, "m_vecVelocity", vecVel);
+	vecVel[0] = vecFwd[0] * 350.0;
+	vecVel[1] = vecFwd[1] * 350.0;
+	vecAng[0] = -60.0;
 	angles = vecAng;
-	TeleportEntity(iClient, NULL_VECTOR, vecAng, NULL_VECTOR);
+	TeleportEntity(iClient, NULL_VECTOR, vecAng, vecVel);
 }
 
 // Returns true when buttons or angles were changed.

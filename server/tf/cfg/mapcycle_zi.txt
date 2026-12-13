@@ -1,0 +1,6 @@
+// Zombie Infection (official maps, zi_murky left out)
+zi_atoll
+zi_blazehattan
+zi_woods
+zi_sanitarium
+zi_devastation_final1

@@ -47,7 +47,11 @@ public void OnMapStart()
 
 public void OnConfigsExecuted()
 {
-	g_Arena = FindEntityByClassname(-1, "tf_logic_arena") != -1;
+	// Zombie Infection has no objective either: same hunting as in arena.
+	char map[PLATFORM_MAX_PATH], name[PLATFORM_MAX_PATH];
+	GetCurrentMap(map, sizeof(map));
+	GetMapDisplayName(map, name, sizeof(name));
+	g_Arena = FindEntityByClassname(-1, "tf_logic_arena") != -1 || StrContains(name, "zi_", false) == 0;
 }
 
 public void OnClientPutInServer(int client)

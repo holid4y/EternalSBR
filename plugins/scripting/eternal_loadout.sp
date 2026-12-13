@@ -81,6 +81,13 @@ ArrayList g_Fx[Fx_Count];
 int g_WeaponFx[MAXPLAYERS + 1][10][SLOTS][WFX];
 int g_CosmeticFx[MAXPLAYERS + 1][10][COSMETICS][CFX];
 Cookie g_CookieWeaponFx[10];
+
+// Recoloured Australium (tools/import-aussie.py). The australium option is 0 off, 1 gold,
+// 2 and up one of these colours.
+#define MAX_AUSSIE 8
+int g_AussieCount;
+char g_AussieTitle[MAX_AUSSIE][32];
+StringMap g_AussieModels[MAX_AUSSIE];
 Cookie g_CookieCosmeticFx[10];
 
 // The item the effect menus are about.
@@ -118,6 +125,104 @@ public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max
 bool IsPunished(int client)
 {
     return GetFeatureStatus(FeatureType_Native, "Eternal_IsPunished") == FeatureStatus_Available && Eternal_IsPunished(client);
+}
+
+public void OnMapStart()
+{
+    LoadAussie();
+}
+
+void LoadAussie()
+{
+    for (int i = 0; i < g_AussieCount; i++)
+    {
+        delete g_AussieModels[i];
+    }
+    g_AussieCount = 0;
+
+    char path[PLATFORM_MAX_PATH], key[PLATFORM_MAX_PATH], value[PLATFORM_MAX_PATH];
+    BuildPath(Path_SM, path, sizeof(path), "configs/eternal_aussie.cfg");
+    KeyValues kv = new KeyValues("eternal_aussie");
+    if (!kv.ImportFromFile(path) || !kv.GotoFirstSubKey())
+    {
+        delete kv;
+        return;
+    }
+    do
+    {
+        int c = g_AussieCount++;
+        kv.GetString("title", g_AussieTitle[c], sizeof(g_AussieTitle[]));
+        g_AussieModels[c] = new StringMap();
+        if (kv.JumpToKey("models"))
+        {
+            if (kv.GotoFirstSubKey(false))
+            {
+                do
+                {
+                    kv.GetSectionName(key, sizeof(key));
+                    kv.GetString(NULL_STRING, value, sizeof(value));
+                    g_AussieModels[c].SetString(key, value);
+                    PrecacheModel(value);
+                }
+                while (kv.GotoNextKey(false));
+                kv.GoBack();
+            }
+            kv.GoBack();
+        }
+        if (kv.JumpToKey("files"))
+        {
+            if (kv.GotoFirstSubKey(false))
+            {
+                do
+                {
+                    kv.GetString(NULL_STRING, value, sizeof(value));
+                    AddFileToDownloadsTable(value);
+                }
+                while (kv.GotoNextKey(false));
+                kv.GoBack();
+            }
+            kv.GoBack();
+        }
+    }
+    while (g_AussieCount < MAX_AUSSIE && kv.GotoNextKey());
+    delete kv;
+}
+
+void AussieName(int value, char[] name, int maxlen)
+{
+    if (value <= 0)
+    {
+        strcopy(name, maxlen, "não");
+    }
+    else if (value - 2 >= 0 && value - 2 < g_AussieCount)
+    {
+        strcopy(name, maxlen, g_AussieTitle[value - 2]);
+    }
+    else
+    {
+        strcopy(name, maxlen, "dourado");
+    }
+}
+
+// Swaps the weapon to the recoloured copy of its model, when that colour has one.
+void ApplyAussieColour(int ent, int colour)
+{
+    char model[PLATFORM_MAX_PATH], swap[PLATFORM_MAX_PATH];
+    GetEntPropString(ent, Prop_Data, "m_ModelName", model, sizeof(model));
+    for (int i = 0; model[i] != '\0'; i++)
+    {
+        model[i] = CharToLower(model[i]);
+    }
+    if (!g_AussieModels[colour].GetString(model, swap, sizeof(swap)))
+    {
+        return;
+    }
+    int index = PrecacheModel(swap);
+    SetEntProp(ent, Prop_Send, "m_iWorldModelIndex", index);
+    for (int i = 0; i < 4; i++)
+    {
+        SetEntProp(ent, Prop_Send, "m_nModelIndexOverrides", index, _, i);
+    }
 }
 
 public void OnPluginStart()
@@ -420,6 +525,11 @@ void ApplyWeaponFx(int client, int cls, int slot, int ent)
         TF2Attrib_SetByDefIndex(ent, 2022, 1.0);   // loot rarity
         TF2Attrib_SetByDefIndex(ent, 542, 1.0);    // item style override: the gold one
         SetEntProp(ent, Prop_Send, "m_iEntityQuality", 11);
+        int colour = g_WeaponFx[client][cls][slot][1] - 2;
+        if (colour >= 0 && colour < g_AussieCount)
+        {
+            ApplyAussieColour(ent, colour);
+        }
     }
     if (unusual > 0)
     {
@@ -498,14 +608,16 @@ void Apply(int client)
     // Versus Saxton Hale (arena maps): the boss is left alone, and everyone else only gets
     // cosmetics, since VSH rebalances the weapons of each class itself.
     bool arena = FindEntityByClassname(-1, "tf_logic_arena") != -1;
-    if (arena && TF2_GetClientTeam(client) == TFTeam_Blue)
+    if (IsModeBlu(client))
     {
         return;
     }
 
     Item item;
     bool changed = false;
-    for (int s = 0; s < SLOTS && !arena; s++)
+    // Medieval allows melee and a few bows only; the game would not take our guns back.
+    bool medieval = GameRules_GetProp("m_bPlayingMedieval") != 0;
+    for (int s = 0; s < SLOTS && !arena && !medieval; s++)
     {
         if (GetItem(g_Weapon[client][cls][s], item) && SlotFor(item, cls) == s)
         {
@@ -1094,7 +1206,9 @@ void ShowItemOptions(int client)
         menu.AddItem("fx1", label);
         if (item.australium)
         {
-            menu.AddItem("au", g_WeaponFx[client][cls][slot][1] ? "Australium: sim" : "Australium: não");
+            AussieName(g_WeaponFx[client][cls][slot][1], name, sizeof(name));
+            FormatEx(label, sizeof(label), "Australium: %s", name);
+            menu.AddItem("au", label);
         }
         FxName(Fx_Sheen, g_WeaponFx[client][cls][slot][2], name, sizeof(name));
         FormatEx(label, sizeof(label), "Brilho de killstreak: %s", name);
@@ -1169,7 +1283,8 @@ public int Menu_ItemOptions(Menu menu, MenuAction action, int client, int choice
     }
     else if (StrEqual(info, "au"))
     {
-        g_WeaponFx[client][cls][slot][1] = !g_WeaponFx[client][cls][slot][1];
+        // off, gold, then each colour
+        g_WeaponFx[client][cls][slot][1] = (g_WeaponFx[client][cls][slot][1] + 1) % (2 + g_AussieCount);
         Save(client, cls);
         Refresh(client);
         ShowItemOptions(client);
@@ -1246,4 +1361,22 @@ public int Menu_FxPick(Menu menu, MenuAction action, int client, int choice)
     MC_PrintToChat(client, TAG ... "Pronto! %s", Refresh(client) ? "Já está com você." : "Vale no próximo armário ou respawn.");
     ShowItemOptions(client);
     return 0;
+}
+
+// The VSH boss (BLU on arena maps) and the Zombie Infection zombies (BLU on zi_ maps) wear what
+// their mode gives them; nothing of ours goes on top.
+bool IsModeBlu(int client)
+{
+    if (GetClientTeam(client) != 3)
+    {
+        return false;
+    }
+    if (FindEntityByClassname(-1, "tf_logic_arena") != -1)
+    {
+        return true;
+    }
+    char map[PLATFORM_MAX_PATH], name[PLATFORM_MAX_PATH];
+    GetCurrentMap(map, sizeof(map));
+    GetMapDisplayName(map, name, sizeof(name));
+    return StrContains(name, "zi_", false) == 0;
 }

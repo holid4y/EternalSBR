@@ -375,12 +375,12 @@ void StartPunishment(int client, bool detected)
     Freeze(client, true);
     if (detected)
     {
-        MC_PrintToChatAll(TAG ... "{crimson}%N foi pego xitando!{default} Fica congelado até a votação: {orange}kick{default} ou {limegreen}sapo{default}.", client);
+        MC_PrintToChatAll(TAG ... "{crimson}%N{default} foi pego pelo anticheat e está congelado. Votem: {orange}kick{default} ou {limegreen}sapo{default}.", client);
         Announce(255, 64, 64, "%N FOI PEGO XITANDO!\nVotação: kick ou sapo", client);
     }
     else
     {
-        MC_PrintToChatAll(TAG ... "{crimson}%N é cheater conhecido{default} (lista do TF2 Sentinel). Fica congelado até a votação: {orange}kick{default} ou {limegreen}sapo{default}.", client);
+        MC_PrintToChatAll(TAG ... "{crimson}%N{default} está na lista de cheaters do TF2 Sentinel e está congelado. Votem: {orange}kick{default} ou {limegreen}sapo{default}.", client);
         Announce(255, 64, 64, "%N É CHEATER CONHECIDO!\nVotação: kick ou sapo", client);
     }
     LogAction(-1, client, "\"%L\" is a known cheater (%s)", client, detected ? "caught" : "TF2 Sentinel");
@@ -654,8 +654,8 @@ void MakeFrog(int client, bool announce = true, bool hold = false)
     Befrog(client);
     if (announce)
     {
-        MC_PrintToChatAll(TAG ... "{lightgreen}%N virou sapo!{default} Ribbit. Não morre, não atrapalha e ninguém liga pra ele.", client);
-        Announce(50, 205, 50, "%N VIROU SAPO!\nRibbit.", client);
+        MC_PrintToChatAll(TAG ... "{lightgreen}%N{default} virou sapo: não morre e não causa dano.", client);
+        Announce(50, 205, 50, "%N virou sapo", client);
     }
 }
 

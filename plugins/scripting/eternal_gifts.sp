@@ -20,6 +20,14 @@
 #pragma semicolon 1
 #pragma newdecls required
 
+native bool Eternal_IsPunished(int client);   // eternal_sentinel, optional
+
+public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
+{
+    MarkNativeAsOptional("Eternal_IsPunished");
+    return APLRes_Success;
+}
+
 public Plugin myinfo =
 {
     name        = "Eternal Gifts",
@@ -242,7 +250,8 @@ public Action Cmd_Reload(int client, int args)
 public void Event_Inventory(Event event, const char[] name, bool dontBroadcast)
 {
     int client = GetClientOfUserId(event.GetInt("userid"));
-    if (client == 0 || IsFakeClient(client))
+    if (client == 0 || IsFakeClient(client) || IsModeBlu(client)
+        || (GetFeatureStatus(FeatureType_Native, "Eternal_IsPunished") == FeatureStatus_Available && Eternal_IsPunished(client)))
     {
         return;
     }
@@ -288,4 +297,22 @@ void GiveWearable(int client, int defIndex)
     TF2Util_EquipPlayerWearable(client, ent);
     // Not in their Steam loadout, so the game would take it off at the next check.
     TF2Util_SetWearableAlwaysValid(ent, true);
+}
+
+// The VSH boss (BLU on arena maps) and the Zombie Infection zombies (BLU on zi_ maps) wear what
+// their mode gives them; nothing of ours goes on top.
+bool IsModeBlu(int client)
+{
+    if (GetClientTeam(client) != 3)
+    {
+        return false;
+    }
+    if (FindEntityByClassname(-1, "tf_logic_arena") != -1)
+    {
+        return true;
+    }
+    char map[PLATFORM_MAX_PATH], name[PLATFORM_MAX_PATH];
+    GetCurrentMap(map, sizeof(map));
+    GetMapDisplayName(map, name, sizeof(name));
+    return StrContains(name, "zi_", false) == 0;
 }

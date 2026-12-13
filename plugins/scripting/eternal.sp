@@ -29,12 +29,15 @@ enum Mode
 {
     Mode_Vanilla = 0,
     Mode_MvM,
-    Mode_VSH
+    Mode_VSH,
+    Mode_Medieval,
+    Mode_ZI
 }
-#define MODES 3
+#define MODES 5
 
-static const char g_sModeNames[][] = { "vanilla", "mvm", "vsh" };
-static const char g_sModeTitles[][] = { "Vanilla", "Mann vs. Machine", "Versus Saxton Hale" };
+static const char g_sModeNames[][] = { "vanilla", "mvm", "vsh", "medieval", "zi" };
+static const char g_sModeTitles[][] = { "Vanilla", "Mann vs. Machine", "Versus Saxton Hale", "Medieval", "Zombie Infection" };
+StringMap g_MedievalMaps;   // medieval maps have no prefix of their own: they're whatever its list says
 
 #define TAG "{gold}[RedeEternalBR]{default} "
 
@@ -58,6 +61,7 @@ StringMap g_Aliases;
 float g_fLastVshRestart = -9999.0;
 float g_vBotPos[MAXPLAYERS + 1][3];       // VSH: where each RED player was at the last check
 float g_fBotStillSince[MAXPLAYERS + 1];
+bool g_bBotPosValid[MAXPLAYERS + 1];
 static const char g_sAliases[][][] = {
     { "sm_mudarmapa",   "sm_rtv" },
     { "sm_trocarmapa",  "sm_rtv" },
@@ -68,7 +72,7 @@ static const char g_sAliases[][][] = {
     { "sm_modelo",      "sm_mm" },
     { "sm_chefe",       "hale" },
     { "sm_saxton",      "hale" },
-    { "sm_fila",        "hale_queue" }
+    { "sm_fila",        "hale_next" }
 };
 float g_fLastScramble = -9999.0;
 int g_iMapVoteTries = 0;
@@ -83,7 +87,7 @@ public Plugin myinfo =
 {
     name        = "RedeEternalBR",
     author      = "holid4y",
-    description = "Vanilla/MvM modes, mode vote, map vote and the !commands menu",
+    description = "Vanilla/MvM/VSH modes, mode and map votes, MvM start and the !commands menu",
     version     = PLUGIN_VERSION,
     url         = "https://github.com/holid4y/EternalSBR"
 };
@@ -126,16 +130,21 @@ public void OnPluginStart()
     g_cvCycle[Mode_Vanilla] = CreateConVar("eternal_cycle_vanilla", "cfg/mapcycle.txt", "Map list used when switching to vanilla.");
     g_cvCycle[Mode_MvM]     = CreateConVar("eternal_cycle_mvm", "cfg/mapcycle_mvm.txt", "Map list used when switching to MvM.");
     g_cvCycle[Mode_VSH]     = CreateConVar("eternal_cycle_vsh", "cfg/mapcycle_vsh.txt", "Map list used when switching to Versus Saxton Hale.");
+    g_cvCycle[Mode_Medieval] = CreateConVar("eternal_cycle_medieval", "cfg/mapcycle_medieval.txt", "Map list of the medieval mode (these maps are always medieval).");
+    g_cvCycle[Mode_ZI]      = CreateConVar("eternal_cycle_zi", "cfg/mapcycle_zi.txt", "Map list used when switching to Zombie Infection.");
+    LoadMedievalMaps();
     g_cvVoteTime            = CreateConVar("eternal_mode_vote_time", "20", "How long the mode vote stays open, in seconds.", _, true, 10.0, true, 60.0);
     g_cvVoteCooldown        = CreateConVar("eternal_mode_vote_cooldown", "300", "Seconds between two mode votes.", _, true, 0.0);
     g_cvLauncherUrl         = CreateConVar("eternal_launcher_url", "https://holid4y.github.io/EternalTF2Launcher/", "Page !launcher opens.");
-    g_cvStartCountdown      = CreateConVar("eternal_start_countdown", "15", "Segundos de contagem na tela depois do !iniciar, antes da contagem do próprio jogo.", _, true, 0.0, true, 60.0);
+    g_cvStartCountdown      = CreateConVar("eternal_start_countdown", "15", "Segundos de contagem na tela quando metade do RED está pronta, antes da contagem do próprio jogo.", _, true, 0.0, true, 60.0);
     g_hHud = CreateHudSynchronizer();
     HookEvent("player_hurt", Event_PlayerHurt);
     HookEvent("player_death", Event_PlayerDeath);
     HookEvent("player_team", Event_PlayerTeam);
     HookEvent("player_spawn", Event_PlayerSpawn);
     CreateTimer(2.0, Timer_VshStuckBots, _, TIMER_REPEAT);
+    CreateTimer(30.0, Timer_AutoVote, _, TIMER_REPEAT);
+    CreateTimer(12.0, Timer_StartHint, _, TIMER_REPEAT);
     g_cvScrambleCooldown    = CreateConVar("eternal_scramble_cooldown", "300", "Segundos entre duas votações de !scramble.", _, true, 0.0);
     g_cvAutoVote            = CreateConVar("eternal_mode_autovote", "1800", "A cada quantos segundos perguntar se trocam de modo ou continuam (0 = nunca).", _, true, 0.0);
     g_cvMvMBots             = CreateConVar("eternal_mvm_bots", "0", "In MvM, bots join RED until the team has this many players (0 = no bots). Only while a person is on the server.", _, true, 0.0, true, 6.0);
@@ -152,12 +161,12 @@ public void OnPluginStart()
     RegConsoleCmd("sm_launcher", Cmd_Launcher, "Abre a página do launcher Eternal.");
     RegConsoleCmd("sm_motd", Cmd_Motd, "Mostra a página de boas-vindas de novo.");
     RegConsoleCmd("sm_regras", Cmd_Motd, "Mostra a página de boas-vindas de novo.");
-    RegConsoleCmd("sm_start", Cmd_Start, "MvM: começa a wave quando todo mundo entrou.");
-    RegConsoleCmd("sm_iniciar", Cmd_Start, "MvM: começa a wave quando todo mundo entrou.");
+    RegConsoleCmd("sm_start", Cmd_Start, "MvM: fica pronto (igual ao F4).");
+    RegConsoleCmd("sm_iniciar", Cmd_Start, "MvM: fica pronto (igual ao F4).");
     RegConsoleCmd("sm_scramble", Cmd_Scramble, "Vanilla: vota para embaralhar os times.");
     RegConsoleCmd("sm_embaralhar", Cmd_Scramble, "Vanilla: vota para embaralhar os times.");
     RegConsoleCmd("sm_misturar", Cmd_Scramble, "Vanilla: vota para embaralhar os times.");
-    RegConsoleCmd("sm_comecar", Cmd_Start, "MvM: começa a wave quando todo mundo entrou.");
+    RegConsoleCmd("sm_comecar", Cmd_Start, "MvM: fica pronto (igual ao F4).");
     RegConsoleCmd("sm_ajuda", Cmd_Commands, "Mostra o que dá para fazer no servidor.");
     RegConsoleCmd("sm_boasvindas", Cmd_Motd, "Mostra a página de boas-vindas de novo.");
     RegConsoleCmd("sm_eternal", Cmd_Launcher, "Abre a página do launcher Eternal.");
@@ -255,7 +264,44 @@ Mode ModeOfMap(const char[] map)
     {
         return Mode_VSH;
     }
+    // Zombie Infection runs from the maps' own VScript.
+    if (StrContains(display, "zi_", false) == 0)
+    {
+        return Mode_ZI;
+    }
+    int dummy;
+    if (g_MedievalMaps != null && g_MedievalMaps.GetValue(display, dummy))
+    {
+        return Mode_Medieval;
+    }
     return Mode_Vanilla;
+}
+
+void LoadMedievalMaps()
+{
+    delete g_MedievalMaps;
+    g_MedievalMaps = new StringMap();
+    char path[PLATFORM_MAX_PATH], line[PLATFORM_MAX_PATH];
+    g_cvCycle[Mode_Medieval].GetString(path, sizeof(path));
+    File file = OpenFile(path, "r", true);
+    if (file == null)
+    {
+        return;
+    }
+    while (file.ReadLine(line, sizeof(line)))
+    {
+        int comment = StrContains(line, "//");
+        if (comment != -1)
+        {
+            line[comment] = '\0';
+        }
+        TrimString(line);
+        if (line[0] != '\0')
+        {
+            g_MedievalMaps.SetValue(line, 1);
+        }
+    }
+    delete file;
 }
 
 // Community missions use icons, models and sounds the players don't have. The server only
@@ -298,10 +344,10 @@ public void OnClientPostAdminCheck(int client)
 
 public void OnMapStart()
 {
+    LoadMedievalMaps();
     AddMissionDownloads();
-    CreateTimer(30.0, Timer_AutoVote, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
-    CreateTimer(12.0, Timer_StartHint, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
     g_iCountdown = 0;
+    g_fBotsSettleUntil = 0.0;
     char map[PLATFORM_MAX_PATH];
     GetCurrentMap(map, sizeof(map));
     g_CurrentMode = ModeOfMap(map);
@@ -580,13 +626,13 @@ bool StartModeVote(int initiator)
         return false;
     }
 
-    g_fLastModeVote = GetEngineTime();
-    g_iNextAutoVote = GetTime() + g_cvAutoVote.IntValue;
     if (!ShowVote(vote, g_cvVoteTime.IntValue))
     {
         vote.Close();
         return false;
     }
+    g_fLastModeVote = GetEngineTime();
+    g_iNextAutoVote = GetTime() + g_cvAutoVote.IntValue;
     return true;
 }
 
@@ -620,7 +666,7 @@ public Action Timer_AutoVote(Handle timer)
 
     if (StartModeVote(0))
     {
-        MC_PrintToChatAll(TAG ... "Já faz um tempo: {skyblue}trocar de modo{default} ou {limegreen}continuar{default}? Votem com as teclas {limegreen}F1{default} a {limegreen}F3{default}.");
+        MC_PrintToChatAll(TAG ... "Votação de modo: {limegreen}F1{default} continua, as outras teclas trocam.");
     }
     return Plugin_Continue;
 }
@@ -652,7 +698,7 @@ public int Handler_ModeVote(NativeVote vote, MenuAction action, int param1, int 
             }
             g_PendingMode = view_as<Mode>(StringToInt(choice));
             vote.DisplayPass("Indo para %s", g_sModeTitles[g_PendingMode]);
-            MC_PrintToChatAll(TAG ... "Próximo modo: {limegreen}%s{default}! Agora votem no mapa.", g_sModeTitles[g_PendingMode]);
+            MC_PrintToChatAll(TAG ... "Próximo modo: {limegreen}%s{default}. Agora o mapa.", g_sModeTitles[g_PendingMode]);
             g_iMapVoteTries = 0;
             CreateTimer(1.0, Timer_MapVote, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
         }
@@ -671,10 +717,11 @@ public Action Timer_MapVote(Handle timer)
         return Plugin_Stop;
     }
 
-    // The game needs a moment between two votes; after ~15 s just pick one.
-    if (NativeVotes_IsVoteInProgress() || NativeVotes_CheckVoteDelay() > 0)
+    // Give the mode vote's result a few seconds on screen, then show the maps. Only another
+    // vote still open holds it back (the vote delay is for players calling votes, not this).
+    if (++g_iMapVoteTries < 4 || NativeVotes_IsVoteInProgress())
     {
-        if (++g_iMapVoteTries < 15)
+        if (g_iMapVoteTries < 30)
         {
             delete maps;
             return Plugin_Continue;
@@ -697,6 +744,11 @@ public Action Timer_MapVote(Handle timer)
             return Plugin_Stop;
         }
         vote.Close();
+        if (g_iMapVoteTries < 30)
+        {
+            return Plugin_Continue;   // try again next second
+        }
+        LogError("Map vote for %s would not open, picking %s", g_sModeTitles[g_PendingMode], g_sPendingMap);
         SwitchToMap(g_sPendingMap, 3.0);
         return Plugin_Stop;
     }
@@ -802,149 +854,93 @@ public Action Cmd_SetMode(int client, int args)
 
 // MvM waves start with !start instead of the ready button, so nobody gets left behind
 // on the loading screen. !start readies the whole RED team through the game's own command.
+// MvM starts on F4 like the game does, but more than half of RED ready is enough: someone still
+// downloading or away doesn't hold everyone up. With everyone ready the game starts on its own.
 public Action Listener_Ready(int client, const char[] command, int argc)
 {
     if (g_CurrentMode != Mode_MvM || g_bStarting || client == 0 || IsFakeClient(client))
     {
         return Plugin_Continue;
     }
-    char arg[8];
-    GetCmdArg(1, arg, sizeof(arg));
-    if (StringToInt(arg) == 0)
-    {
-        return Plugin_Continue;   // un-readying is always fine
-    }
-    MC_PrintToChat(client, TAG ... "Quando todo mundo tiver entrado, digite {lightgreen}!iniciar{default} para começar a wave.");
-    return Plugin_Handled;
+    RequestFrame(Frame_CheckReady);
+    return Plugin_Continue;
 }
 
+bool IsReady(int client)
+{
+    static int known = 0;   // 1 = the netprop exists, -1 = it doesn't
+    if (known == 0)
+    {
+        known = FindSendPropInfo("CTFGameRulesProxy", "m_bPlayerReady") > 0 ? 1 : -1;
+    }
+    return known == 1 && GameRules_GetProp("m_bPlayerReady", _, client) != 0;
+}
+
+void CountReady(int &ready, int &total)
+{
+    ready = 0;
+    total = 0;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && !IsFakeClient(i) && GetClientTeam(i) == 2 && !IsPunished(i))
+        {
+            total++;
+            if (IsReady(i))
+            {
+                ready++;
+            }
+        }
+    }
+}
+
+public void Frame_CheckReady()
+{
+    if (g_CurrentMode != Mode_MvM || g_iCountdown > 0 || GameRules_GetRoundState() == RoundState_RoundRunning)
+    {
+        return;
+    }
+    int ready, total;
+    CountReady(ready, total);
+    if (total > 1 && ready < total && ready * 2 > total)
+    {
+        MC_PrintToChatAll(TAG ... "{limegreen}%d de %d{default} prontos, a wave vai começar.", ready, total);
+        StartWave();
+    }
+}
+
+// !iniciar does what F4 does.
 public Action Cmd_Start(int client, int args)
 {
     if (g_CurrentMode != Mode_MvM)
     {
-        MC_ReplyToCommand(client, TAG ... "O {lightgreen}!iniciar{default} é só para o Mann vs. Machine.");
+        MC_ReplyToCommand(client, TAG ... "Isso é só para o Mann vs. Machine.");
         return Plugin_Handled;
     }
-    if (client != 0 && GetClientTeam(client) != 2)
+    if (client == 0)
     {
-        MC_ReplyToCommand(client, TAG ... "Entre no time {red}RED{default} primeiro.");
+        StartWave();
         return Plugin_Handled;
     }
-    // Before the first wave MvM sits in pregame, not between rounds: only a running wave rules it out.
+    if (GetClientTeam(client) != 2)
+    {
+        MC_ReplyToCommand(client, TAG ... "Entre no {red}RED{default} primeiro.");
+        return Plugin_Handled;
+    }
     if (GameRules_GetRoundState() == RoundState_RoundRunning)
     {
         MC_ReplyToCommand(client, TAG ... "A wave já começou.");
         return Plugin_Handled;
     }
-    if (g_iCountdown > 0)
-    {
-        MC_ReplyToCommand(client, TAG ... "A wave já vai começar.");
-        return Plugin_Handled;
-    }
-
-    int loading = 0;
-    for (int i = 1; i <= MaxClients; i++)
-    {
-        // Someone sitting in the welcome page or team menu for over a minute doesn't hold anyone up.
-        if (IsClientConnected(i) && !IsFakeClient(i) && (!IsClientInGame(i) || (GetClientTeam(i) < 2 && GetClientTime(i) < 60.0 && !IsPunished(i))))
-        {
-            loading++;
-        }
-    }
-    if (loading > 0 && args == 0)
-    {
-        MC_ReplyToCommand(client, TAG ... "{orange}%d{default} jogador(es) ainda carregando ou escolhendo time. Digite {lightgreen}!iniciar{default} de novo para ir mesmo assim, ou espere.", loading);
-        // A second !start within 15 seconds goes ahead.
-        static float lastAsk = -100.0;
-        if (GetEngineTime() - lastAsk > 15.0)
-        {
-            lastAsk = GetEngineTime();
-            return Plugin_Handled;
-        }
-    }
-
-    // Alone on RED, or no votes available: start right away. Otherwise RED votes on it.
-    int[] red = new int[MaxClients];
-    int numRed = GetVoters(red, 2);
-    if (numRed <= 1 || !g_bNativeVotes || client == 0)
-    {
-        StartWave(client);
-        return Plugin_Handled;
-    }
-    // Another vote on screen or the game's cooldown between votes: don't make them wait, just go.
-    if (NativeVotes_IsVoteInProgress() || NativeVotes_CheckVoteDelay() > 0)
-    {
-        StartWave(client);
-        return Plugin_Handled;
-    }
-
-    NativeVote vote = new NativeVote(Handler_StartVote, NativeVotesType_Custom_YesNo);
-    vote.Initiator = client;
-    vote.SetDetails("Começar a wave?");
-    if (!vote.DisplayVote(red, numRed, 15))
-    {
-        vote.Close();
-        StartWave(client);
-        return Plugin_Handled;
-    }
-    MC_PrintToChatAll(TAG ... "{lightgreen}%N{default} quer começar a wave: votem ({limegreen}F1 sim{default}, {red}F2 não{default}).", client);
+    FakeClientCommand(client, "tournament_player_readystate 1");
     return Plugin_Handled;
 }
 
-public int Handler_StartVote(NativeVote vote, MenuAction action, int param1, int param2)
-{
-    switch (action)
-    {
-        case MenuAction_End:
-        {
-            vote.Close();
-        }
-        case MenuAction_VoteCancel:
-        {
-            // Someone asked and nobody said no: go.
-            if (param1 == VoteCancel_NoVotes && GameRules_GetRoundState() != RoundState_RoundRunning)
-            {
-                vote.DisplayPass("Começando a wave");
-                StartWave(0);
-            }
-            else
-            {
-                vote.DisplayFail(NativeVotesFail_Generic);
-            }
-        }
-        case MenuAction_VoteEnd:
-        {
-            int yes, no;
-            CountVotes(param1, param2, yes, no);
-            if (param1 == NATIVEVOTES_VOTE_YES && yes >= no && GameRules_GetRoundState() != RoundState_RoundRunning)
-            {
-                vote.DisplayPass("Começando a wave");
-                StartWave(0);
-            }
-            else
-            {
-                vote.DisplayFail(NativeVotesFail_Loses);
-                MC_PrintToChatAll(TAG ... "Ainda não vai começar (%d sim, %d não).", yes, no);
-            }
-        }
-    }
-    return 0;
-}
-
 // A countdown on everyone's screen, then RED is readied (and the game counts down too).
-void StartWave(int client)
+void StartWave()
 {
     if (g_iCountdown > 0)
     {
         return;
-    }
-    if (client > 0)
-    {
-        MC_PrintToChatAll(TAG ... "{lightgreen}%N{default} começou a wave! Preparem-se.", client);
-    }
-    else
-    {
-        MC_PrintToChatAll(TAG ... "{limegreen}A wave vai começar!{default} Preparem-se.");
     }
     g_iCountdown = g_cvStartCountdown.IntValue;
     if (g_iCountdown <= 0)
@@ -979,12 +975,12 @@ void ShowCountdown()
     {
         if (IsClientInGame(i) && !IsFakeClient(i))
         {
-            ShowSyncHudText(i, g_hHud, "A wave começa em %d s\nCompre seus upgrades!", g_iCountdown);
+            ShowSyncHudText(i, g_hHud, "Wave em %d s", g_iCountdown);
         }
     }
 }
 
-// Between waves, RED is reminded that the wave starts with !iniciar (the ready button is off).
+// Between waves, whoever on RED isn't ready yet gets a reminder.
 public Action Timer_StartHint(Handle timer)
 {
     if (g_CurrentMode != Mode_MvM || g_iCountdown > 0 || GameRules_GetRoundState() == RoundState_RoundRunning)
@@ -994,9 +990,9 @@ public Action Timer_StartHint(Handle timer)
     SetHudTextParams(-1.0, 0.30, 11.5, 120, 255, 120, 255, 0, 0.0, 0.3, 0.3);
     for (int i = 1; i <= MaxClients; i++)
     {
-        if (IsClientInGame(i) && !IsFakeClient(i) && GetClientTeam(i) == 2)
+        if (IsClientInGame(i) && !IsFakeClient(i) && GetClientTeam(i) == 2 && !IsReady(i))
         {
-            ShowSyncHudText(i, g_hHud, "Quando todos estiverem prontos,\ndigite !iniciar no chat para começar a wave");
+            ShowSyncHudText(i, g_hHud, "F4 quando estiver pronto");
         }
     }
     return Plugin_Continue;
@@ -1138,16 +1134,20 @@ public Action Cmd_Commands(int client, int args)
     Menu menu = new Menu(Handler_Commands);
     menu.SetTitle("RedeEternalBR (%s)", g_sModeTitles[g_CurrentMode]);
     menu.AddItem("sm_items", "Montar seu loadout de armas e cosméticos (!itens)");
-    menu.AddItem("sm_mm", "Escolher um modelo de personagem (!modelos)");
+    menu.AddItem("sm_mm", "Escolher um modelo de personagem (!modelo)");
     if (g_CurrentMode == Mode_MvM)
     {
-        menu.AddItem("sm_start", "Começar a wave (!iniciar)");
+        menu.AddItem("sm_start", "Ficar pronto (F4 ou !iniciar)");
+    }
+    if (g_CurrentMode == Mode_VSH)
+    {
+        menu.AddItem("hale", "Menu do Saxton Hale: chefes, classes e fila (!chefe)");
     }
     if (g_CurrentMode == Mode_Vanilla)
     {
         menu.AddItem("sm_scramble", "Votar para embaralhar os times (!embaralhar)");
     }
-    menu.AddItem("sm_mode", "Votar para trocar de modo: Vanilla, MvM ou VSH (!modo)");
+    menu.AddItem("sm_mode", "Votar para trocar de modo (!modo)");
     menu.AddItem("sm_rtv", "Votar para trocar de mapa (!rtv ou !mudarmapa)");
     menu.AddItem("sm_nominate", "Indicar um mapa para a próxima votação (!indicar)");
     menu.AddItem("info", "Próximo mapa e tempo restante (!proximomapa, !tempo)");
@@ -1185,7 +1185,7 @@ void PrintMapInfo(int client)
     GetCurrentMap(map, sizeof(map));
     if (!GetNextMap(next, sizeof(next)))
     {
-        strcopy(next, sizeof(next), "decided by vote");
+        strcopy(next, sizeof(next), "sai na votação");
     }
 
     int left;
@@ -1314,7 +1314,7 @@ public int Handler_ScrambleVote(NativeVote vote, MenuAction action, int param1, 
             if (param1 == NATIVEVOTES_VOTE_YES && yes > no && g_CurrentMode == Mode_Vanilla)
             {
                 vote.DisplayPass();
-                MC_PrintToChatAll(TAG ... "Times embaralhados! A rodada recomeça.");
+                MC_PrintToChatAll(TAG ... "Times embaralhados, a rodada recomeça.");
                 ServerCommand("mp_scrambleteams");
             }
             else
@@ -1368,9 +1368,9 @@ public Action Cmd_Alias(int client, int args)
     {
         return Plugin_Handled;
     }
-    if (!CommandExists(target))
+    // VSH stays loaded in every mode (it just turns itself off), so check the mode, not the command.
+    if (!CommandExists(target) || (StrContains(target, "hale") == 0 && g_CurrentMode != Mode_VSH))
     {
-        // The VSH commands only exist while VSH is running.
         MC_ReplyToCommand(client, TAG ... "Esse comando não está disponível no modo {gold}%s{default}.", g_sModeTitles[g_CurrentMode]);
         return Plugin_Handled;
     }
@@ -1460,15 +1460,19 @@ public Action Timer_VshStuckBots(Handle timer)
     bool running = GameRules_GetRoundState() == RoundState_RoundRunning;
     float now = GetEngineTime();
     float prev[MAXPLAYERS + 1][3];
+    bool prevValid[MAXPLAYERS + 1];
     float pos[3];
     for (int i = 1; i <= MaxClients; i++)
     {
         prev[i] = g_vBotPos[i];
+        prevValid[i] = g_bBotPosValid[i];
         if (!IsClientInGame(i) || !IsPlayerAlive(i) || GetClientTeam(i) != view_as<int>(TFTeam_Red))
         {
             g_fBotStillSince[i] = now;
+            g_bBotPosValid[i] = false;
             continue;
         }
+        g_bBotPosValid[i] = true;
         GetClientAbsOrigin(i, pos);
         if (!running || GetVectorDistance(pos, g_vBotPos[i]) > 64.0)
         {
@@ -1493,13 +1497,9 @@ public Action Timer_VshStuckBots(Handle timer)
         for (int i = 1; i <= MaxClients; i++)
         {
             if (i == bot || !IsClientInGame(i) || !IsPlayerAlive(i) || GetClientTeam(i) != view_as<int>(TFTeam_Red)
-                || now - g_fBotStillSince[i] < 0.5 || GetVectorDistance(g_vBotPos[bot], prev[i]) < 400.0)
+                || !prevValid[i] || now - g_fBotStillSince[i] > 2.5 || GetVectorDistance(g_vBotPos[bot], prev[i]) < 400.0)
             {
                 continue;   // only teammates that are moving and away from the stuck bot
-            }
-            if (now - g_fBotStillSince[i] >= 12.0)
-            {
-                continue;
             }
             bool human = !IsFakeClient(i);
             if (best == 0 || (human && !bestHuman))
@@ -1561,7 +1561,7 @@ public Action Timer_VshCheckHumans(Handle timer)
     }
     if (slain > 0)
     {
-        MC_PrintToChatAll(TAG ... "Todos os jogadores de verdade caíram, a rodada acabou.");
+        MC_PrintToChatAll(TAG ... "Não sobrou ninguém vivo no RED além dos bots. Rodada encerrada.");
     }
     return Plugin_Stop;
 }
@@ -1597,7 +1597,7 @@ public Action Timer_VshCheckRestart(Handle timer)
     }
 
     g_fLastVshRestart = GetEngineTime();
-    MC_PrintToChatAll(TAG ... "Chegou gente de verdade! A rodada só tinha bots e vai {gold}recomeçar{default} em 3 s.");
+    MC_PrintToChatAll(TAG ... "A rodada era só de bots. Recomeçando em 3 s para quem entrou.");
     ServerCommand("mp_restartgame 3");
     return Plugin_Stop;
 }

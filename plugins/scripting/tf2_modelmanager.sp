@@ -559,7 +559,7 @@ public void Event_InventoryApplication(Event event, const char[] name, bool dont
 {
     int userid = event.GetInt("userid");
     int client = GetClientOfUserId(userid);
-    if (!IsValidClient(client) || IsFakeClient(client))
+    if (!IsValidClient(client) || IsFakeClient(client) || IsModeBlu(client))
     {
         return;
     }
@@ -906,12 +906,20 @@ void ApplyRefits(int client, int itemIndex, bool toRefit)
                 FormatEx(key, sizeof(key), "%d|%s", itemIndex, model);
                 if (!g_Refits.GetString(key, swap, sizeof(swap)))
                 {
+                    // No refit for this one: it would clip through the model, so it's hidden.
+                    SetEntityRenderMode(ent, RENDER_TRANSCOLOR);
+                    SetEntityRenderColor(ent, 255, 255, 255, 0);
                     continue;
                 }
             }
-            else if (!g_RefitStock.GetString(model, swap, sizeof(swap)))
+            else
             {
-                continue;
+                SetEntityRenderMode(ent, RENDER_NORMAL);
+                SetEntityRenderColor(ent, 255, 255, 255, 255);
+                if (!g_RefitStock.GetString(model, swap, sizeof(swap)))
+                {
+                    continue;
+                }
             }
 
             SetEntityModel(ent, swap);
@@ -978,12 +986,10 @@ void ProcessModelDependencies(const char[] modelPath)
             continue;
         }
 
+        // Materials only need downloading: the model loads them. Precaching them as decals
+        // overflows the decal table (512) once a few models are installed and kills the server.
         int lineLen = strlen(line);
-        if (lineLen > 4 && StrEqual(line[lineLen - 4], ".vmt", false))
-        {
-            PrecacheDecal(line, true);
-        }
-        else if (lineLen > 4 && StrEqual(line[lineLen - 4], ".mdl", false))
+        if (lineLen > 4 && StrEqual(line[lineLen - 4], ".mdl", false))
         {
             PrecacheModel(line, true);
         }
@@ -2062,4 +2068,22 @@ void StringToLower(char[] buffer)
     {
         buffer[i] = CharToLower(buffer[i]);
     }
+}
+
+// The VSH boss (BLU on arena maps) and the Zombie Infection zombies (BLU on zi_ maps) wear what
+// their mode gives them; nothing of ours goes on top.
+bool IsModeBlu(int client)
+{
+    if (GetClientTeam(client) != 3)
+    {
+        return false;
+    }
+    if (FindEntityByClassname(-1, "tf_logic_arena") != -1)
+    {
+        return true;
+    }
+    char map[PLATFORM_MAX_PATH], name[PLATFORM_MAX_PATH];
+    GetCurrentMap(map, sizeof(map));
+    GetMapDisplayName(map, name, sizeof(name));
+    return StrContains(name, "zi_", false) == 0;
 }

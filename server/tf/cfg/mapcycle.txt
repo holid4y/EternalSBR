@@ -27,7 +27,6 @@ cp_ancient_b5
 cp_artillery_b4b
 cp_brew
 cp_brooklynn2_rc2
-cp_burghausen
 cp_caldera_rc3
 cp_canaveral_5cp
 cp_cargo
@@ -84,3 +83,10 @@ pl_blocked_b16
 pl_thundermountain_enh_rc1b
 pl_upward_night
 tow_tetsudo_b8
+plr_hightower
+plr_bananabay
+plr_pipeline
+plr_nightfall_final
+plr_hacksaw
+plr_cutter
+plr_matterhorn

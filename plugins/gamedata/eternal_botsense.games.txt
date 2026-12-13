@@ -1,0 +1,24 @@
+"Games"
+{
+	"tf"
+	{
+		"Signatures"
+		{
+			"CTFBot::GetVisionInterface"
+			{
+				"library"	"server"
+				"linux"		"@_ZNK6CTFBot18GetVisionInterfaceEv"
+			}
+			"IVision::AddKnownEntity"
+			{
+				"library"	"server"
+				"linux"		"@_ZN7IVision14AddKnownEntityEP11CBaseEntity"
+			}
+			"IVision::ForgetEntity"
+			{
+				"library"	"server"
+				"linux"		"@_ZN7IVision12ForgetEntityEP11CBaseEntity"
+			}
+		}
+	}
+}

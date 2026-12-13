@@ -18,7 +18,7 @@ and custom content is served over HTTPS.
 
 | Plugin | What it does |
 |---|---|
-| `eternal` | Vanilla, MvM and Versus Saxton Hale modes. The mode follows the map (`mvm_*` is MvM, `vsh_*` and `arena_*` are VSH), so `!mode` starts a vote to switch, admins use `sm_setmode <vanilla\|mvm\|vsh> [map]`, and each mode runs its own cfg from `cfg/eternal/` and its own map list, which `!rtv` and `!nominate` follow too. When `!mode` passes, a second vote picks the map, and every 30 minutes (`eternal_mode_autovote`) the server asks whether to switch or stay. In MvM the wave starts with `!start` instead of the ready button, so nobody is left on the loading screen: RED votes on it, then a countdown runs on screen (`eternal_start_countdown`). Robots taken by the head with the Eyelander always give a head. In vanilla, `!scramble` votes to mix the teams. The Call Vote kick is on, but admins can't be voted out. Also `!commands`, `!motd`, `!launcher`, the Call Vote map vote as a plain yes/no, and the first bot on an empty server. Player text is in Portuguese, with aliases like `!modo`, `!iniciar`, `!comandos` and `!regras`. |
+| `eternal` | Vanilla, MvM, Versus Saxton Hale, Medieval and Zombie Infection modes. The mode follows the map (`mvm_*` is MvM, `vsh_*` and `arena_*` are VSH, `zi_*` is Zombie Infection, and the maps in `mapcycle_medieval.txt` are Medieval), so `!mode` starts a vote to switch, admins use `sm_setmode <vanilla\|mvm\|vsh\|medieval\|zi> [map]`, and each mode runs its own cfg from `cfg/eternal/` and its own map list, which `!rtv` and `!nominate` follow too. When `!mode` passes, a second vote picks the map, and every 30 minutes (`eternal_mode_autovote`) the server asks whether to switch or stay. In MvM the wave starts once more than half of RED is ready (F4 or `!start`), with a countdown on screen (`eternal_start_countdown`), so one player on the loading screen doesn't hold everyone. Robots taken by the head with the Eyelander always give a head. In vanilla, `!scramble` votes to mix the teams. The Call Vote kick is on, but admins can't be voted out. Also `!commands`, `!motd`, `!launcher`, the Call Vote map vote as a plain yes/no, and the first bot on an empty server. Player text is in Portuguese, with aliases like `!modo`, `!iniciar`, `!comandos` and `!regras`. |
 | `tf2_modelmanager` | Players pick a custom model for their class with `!mm`. My fork of FlaminSarge's Model Manager: models load from a main list plus drop-in files, the choice is saved by name, and bots (MvM robots included) are left alone. |
 | `eternal_sentinel` | Known cheaters join frozen and can't hurt anyone, and everyone else votes to kick them or turn them into a frog. See [Known cheaters](#known-cheaters). |
 | `eternal_loadout` | `!items` (or `!itens`) and `!loadout`: any weapon or cosmetic from the game, per class, saved between visits. VIPs and admins also pick unusual effects, Australium, professional killstreaks and paint for each item. `scripts/items-export.py` builds the item and effect lists from the server's `items_game.txt` on every install and TF2 update. In VSH only cosmetics apply, since VSH balances the weapons itself. |
@@ -26,6 +26,7 @@ and custom content is served over HTTPS.
 | `eternal_robots` | MvM robots spawn with a random stock hat of their class, and some giants with an unusual effect. Only stock items, so nobody downloads anything, and robots the mission already dressed are left alone. |
 | `atlas_botskills` | Bots call out spies and sentries, react to taunts, pyros put out teammates, medics and engineers defend themselves. |
 | `atlas_behavior` | Changes bot behaviour from inside their own decision tree (needs the Actions extension). |
+| `eternal_botsense` | RED bots are told where the enemy is: the VSH boss always, MvM robots once they're close. Without it they wait at spawn until the enemy walks into view. |
 | `atlas_perception` | Bots notice things more like people: a spy takes a moment to be seen after decloaking, exposed spies are remembered, snipers react with a delay. |
 | `atlas_mapintel` | Loads the engineer placement script (`plugins/vscripts`) every round. |
 | `atlas_chat` | Bots answer chat through a separate chat service on the same machine. Off by default, it needs that service running. |
@@ -50,12 +51,16 @@ tools/.venv/bin/python tools/import-model.py some_mod.vpk --name femmepyro --tit
 Cosmetic refits that come with the mod (`models/player/items`, `models/workshop*/player/items`)
 are imported too, under the model's folder. While someone wears the model, the plugin swaps their
 cosmetics for the refits, so hats fit the new body and everyone else keeps the stock ones. Gibs,
-robots and props inside the mod are skipped.
+robots and props inside the mod are skipped. A cosmetic with no refit is hidden instead of
+clipping through the body.
 
 Useful options: `--hide-cosmetics`, `--no-refits` (smaller download), `--admin-only`,
 `--steamid <id>` (repeat for more people), `--team RED|BLU` and `--deploy`, which sends it to the
 server and updates FastDL. The first import creates `tf/custom/eternal_models`, and srcds only
 picks up new custom folders when it starts, so restart once after that.
+
+`tools/import-aussie.py` does the same for recoloured Australium weapon mods: each colour becomes
+an option of the Australium effect in `!items`, and only whoever picks it sees the colour.
 
 ## Community MvM missions
 

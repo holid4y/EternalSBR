@@ -397,7 +397,7 @@ public Action Command_ForceSpecialRound(int iClient, int iArgs)
 		
 		if (iArgs < 1)
 		{
-			Format(sClass, sizeof(sClass), "random");
+			Format(sClass, sizeof(sClass), "classe aleatória");
 			NextBoss_SetSpecialClass(TFClass_Unknown);
 		}
 		else
@@ -457,17 +457,17 @@ public Action Command_ForceDome(int iClient, int iArgs)
 			case TFTeam_Attack:
 			{
 				Dome_SetTeam(TFTeam_Attack);
-				sTeam = "attack";
+				sTeam = "dos sobreviventes";
 			}
 			case TFTeam_Boss:
 			{
 				Dome_SetTeam(TFTeam_Boss);
-				sTeam = "boss";
+				sTeam = "do chefe";
 			}
 			default:
 			{
 				Dome_SetTeam(TFTeam_Unassigned);
-				sTeam = "neutral";
+				sTeam = "neutra";
 			}
 		}
 		

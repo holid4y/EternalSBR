@@ -1,0 +1,4 @@
+// Medieval mode: maps listed here always run as medieval.
+cp_degrootkeep
+cp_degrootkeep_rats
+cp_burghausen

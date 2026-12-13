@@ -525,6 +525,7 @@ public Plugin myinfo =
 
 public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
 {
+	MarkNativeAsOptional("Eternal_IsPunished");
 	Forward_AskLoad();
 	FuncNative_AskLoad();
 	Native_AskLoad();
