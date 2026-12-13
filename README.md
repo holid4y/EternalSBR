@@ -31,7 +31,7 @@ and custom content is served over HTTPS.
 | `atlas_chat` | Bots answer chat through a separate chat service on the same machine. Off by default, it needs that service running. |
 | `atlas_navgen`, `atlas_devtools` | Used with `tools/navtools` to rebuild nav meshes. Off by default. |
 
-My bot plugins only run in vanilla, the MvM cfg unloads them. In MvM the RED bots use Bot Overhaul's MvM plugins instead (I fixed them to build on SourceMod 1.12), and the robots keep the game's own AI plus the Overhaul plugins that understand MvM.
+My bot plugins run in vanilla, and in VSH only `atlas_behavior`, `atlas_botskills` and `atlas_perception`; the MvM cfg unloads them. In MvM the RED bots use Bot Overhaul's MvM plugins instead (I fixed them to build on SourceMod 1.12), and the robots keep the game's own AI plus the Overhaul plugins that understand MvM.
 
 ## Custom models
 
@@ -72,7 +72,7 @@ Workshop maps carry their nav as `maps/embed.nav`, which the game only reads for
 
 ## Known cheaters
 
-Someone is a known cheater when they're on TF2 Sentinel with high or very high confidence, or when this server already caught them. They aren't banned. They join frozen, nothing they do deals damage, and the players get a vote: kick them, or turn them into a frog with BeFrog. If nobody votes, it's a frog. A frog sees itself in third person, can't die, can't block anyone (players walk through it), and bots, sentries and Medics leave it alone. StAC detections land in the same vote instead of a ban. Everyone gets the news in the middle of the screen. Medium confidence only gets a note in chat; low and unscored entries are ignored.
+Someone is a known cheater when they're on TF2 Sentinel with high or very high confidence, or when this server already caught them. They aren't banned. They join frozen, nothing they do deals damage, and the players get a vote: kick them, or turn them into a frog with BeFrog. If nobody votes, it's a frog. A frog from a vote stays a frog for 12 hours (`eternal_frog_hold`), across map changes and reconnects, without a new vote. A frog sees itself in third person, can't die, can't block anyone (players walk through it), and bots, sentries and Medics leave it alone. StAC detections land in the same vote instead of a ban. Everyone gets the news in the middle of the screen. Medium confidence only gets a note in chat; low and unscored entries are ignored.
 
 Bans for cheating (StAC, or an admin ban whose reason says cheat, aimbot, hack and so on) don't turn into real bans. The player is kicked and remembered in `addons/sourcemod/data/eternal/cheaters.txt`, so they go through the vote every time they come back. Other bans work as usual.
 
@@ -112,12 +112,24 @@ point `TF2_FASTDL_URL` at the bucket's public URL and every deploy mirrors the f
 
 ### Versus Saxton Hale
 
-VSH is [VSH Rewrite](https://github.com/redsunservers/VSH-Rewrite) with
+VSH is [VSH Rewrite](https://github.com/redsunservers/VSH-Rewrite) 2.1.1.606 with
 [TF2Attributes](https://github.com/FlaminSarge/tf2attributes) and
-[TF Econ Data](https://github.com/nosoop/SM-TFEconData). They aren't in this repo: the plugin,
-gamedata and configs go into SourceMod and the sounds, models and materials into
-`tf/custom/eternal_vsh`, with the server stopped. Maps are community VSH maps from the Workshop
-(`cfg/mapcycle_vsh.txt`); TF2's own VScript VSH maps don't work with the plugin.
+[TF Econ Data](https://github.com/nosoop/SM-TFEconData). The VSH source lives in
+[`plugins/vsh`](plugins/vsh) (GPLv3, like upstream) with my changes, and `scripts/install.sh`
+builds it with the other plugins:
+
+- every text players see is in Portuguese, weapon descriptions in `vsh.cfg` included;
+- real players go first in the boss queue, a bot only becomes the boss when nobody else can;
+- a bot counts as half a player in the boss health;
+- a bot boss super-jumps when it's stuck or far from everyone, dashes when close, and if it still
+  can't get anywhere it's moved to where a RED player stood a few seconds ago, so it works on any
+  map;
+- once every real player is dead the round ends (that part is in `eternal`), and `atlas_behavior`
+  sends the RED bots after the boss instead of waiting at spawn.
+
+TF2Attributes, TF Econ Data and the VSH sounds, models and materials (`tf/custom/eternal_vsh`)
+aren't in this repo; they went in with the server stopped. Maps are community VSH maps from the
+Workshop (`cfg/mapcycle_vsh.txt`); TF2's own VScript VSH maps don't work with the plugin.
 
 Updating the game is `scripts/update-tf2.sh`. It also adds any new official MvM map to
 `mapcycle_mvm.txt`.

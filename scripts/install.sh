@@ -21,6 +21,12 @@ for sp in "$REPO"/plugins/scripting/*.sp; do
     "$SPCOMP" -i"$SM/scripting/include" -i"$REPO/plugins/scripting/include" "$sp" -o"$build/$name.smx" >"$build/$name.log" 2>&1 \
         || { cat "$build/$name.log" >&2; exit 1; }
 done
+# Versus Saxton Hale: VSH-Rewrite with our changes (pt-BR, bots), source in plugins/vsh.
+VSH="$REPO/plugins/vsh"
+"$SPCOMP" -i"$SM/scripting/include" -i"$REPO/plugins/scripting/include" -i"$VSH/scripting/include" "$VSH/scripting/saxtonhale.sp" -o"$build/saxtonhale.smx" >"$build/saxtonhale.log" 2>&1 \
+    || { cat "$build/saxtonhale.log" >&2; exit 1; }
+install -Dm644 -t "$SM/configs/vsh" "$VSH"/configs/vsh/*.cfg
+install -Dm644 -t "$SM/gamedata" "$VSH"/gamedata/vsh.txt
 # Plugins that are off by default go to plugins/disabled.
 disabled=(atlas_chat atlas_devtools atlas_navgen)
 for smx in "$build"/*.smx; do

@@ -10,6 +10,8 @@
 // Lists, in addons/sourcemod/data/eternal/ (server only, not in git):
 //   sentinel.txt   "<steamid64> H|M" per line, made by tools/sentinel-export.py
 //   cheaters.txt   "<id> <reason>" per line, written by this plugin when it catches someone
+//   frogs.txt      "<steamid64> <until>" per line: whoever the vote turned into a frog stays one
+//                  until then (eternal_frog_hold), without a new vote, even across maps
 
 #pragma semicolon 1
 
@@ -42,10 +44,14 @@ ConVar g_cvNoticeMedium;
 
 StringMap g_Sentinel;     // id -> 'H' or 'M'
 StringMap g_Caught;       // id -> reason
+StringMap g_Frogs;        // steamid64 -> unix time the frog decision lasts until
+char g_sFrogsPath[PLATFORM_MAX_PATH];
+ConVar g_cvFrogHold;
 char g_sSentinelPath[PLATFORM_MAX_PATH];
 char g_sCaughtPath[PLATFORM_MAX_PATH];
 
 Status g_Status[MAXPLAYERS + 1];
+bool g_bBefrogOnSpawn[MAXPLAYERS + 1];
 int g_VoteTarget = 0;     // userid of the player being voted on
 bool g_bNativeVotes = false;
 Handle g_hHud = null;
@@ -133,6 +139,7 @@ public void OnPluginStart()
 {
     g_cvVoteTime     = CreateConVar("eternal_cheater_vote_time", "25", "Quanto tempo a votação kick/sapo fica aberta, em segundos.", _, true, 10.0, true, 60.0);
     g_cvNoticeMedium = CreateConVar("eternal_cheater_notice_medium", "1", "Avisar quando entrar alguém com confiança média no TF2 Sentinel.", _, true, 0.0, true, 1.0);
+    g_cvFrogHold     = CreateConVar("eternal_frog_hold", "43200", "Por quantos segundos a decisão de virar sapo vale, mesmo trocando de mapa ou reconectando (0 = só até sair).", _, true, 0.0);
     AutoExecConfig(true, "eternal_sentinel");
 
     RegAdminCmd("sm_cheater", Cmd_Cheater, ADMFLAG_BAN, "sm_cheater <alvo>: marca alguém como cheater conhecido e abre a votação.");
@@ -152,6 +159,9 @@ public void OnPluginStart()
 
     g_Sentinel = new StringMap();
     g_Caught = new StringMap();
+    g_Frogs = new StringMap();
+    BuildPath(Path_SM, g_sFrogsPath, sizeof(g_sFrogsPath), "data/eternal/frogs.txt");
+    LoadFrogs();
     BuildPath(Path_SM, g_sSentinelPath, sizeof(g_sSentinelPath), "data/eternal/sentinel.txt");
     BuildPath(Path_SM, g_sCaughtPath, sizeof(g_sCaughtPath), "data/eternal/cheaters.txt");
     LoadLists();
@@ -165,7 +175,7 @@ public void OnPluginStart()
         {
             OnClientPutInServer(i);
             if (!IsFakeClient(i) && IsClientAuthorized(i)
-                && (FindIn(i, g_Caught, reason, sizeof(reason), tier) || (FindIn(i, g_Sentinel, reason, sizeof(reason), tier) && tier == 'H')))
+                && (FrogHoldLeft(i) > 0 || FindIn(i, g_Caught, reason, sizeof(reason), tier) || (FindIn(i, g_Sentinel, reason, sizeof(reason), tier) && tier == 'H')))
             {
                 g_Status[i] = Status_Frog;
                 FrogBody(i, true);
@@ -312,6 +322,7 @@ bool FindIn(int client, StringMap map, char[] reason, int maxlen, int &tier)
 public void OnClientPutInServer(int client)
 {
     g_Status[client] = Status_None;
+    g_bBefrogOnSpawn[client] = false;
     SDKHook(client, SDKHook_OnTakeDamage, OnTakeDamage);
 }
 
@@ -324,6 +335,15 @@ public void OnClientPostAdminCheck(int client)
 {
     if (IsFakeClient(client))
     {
+        return;
+    }
+
+    // Already voted into a frog recently: straight back to being one.
+    int left = FrogHoldLeft(client);
+    if (left > 0)
+    {
+        MakeFrog(client, false);
+        MC_PrintToChatAll(TAG ... "{lightgreen}%N{default} voltou e continua {limegreen}sapo{default} (decisão da votação, mais {gold}%dh%02d{default}).", client, left / 3600, (left / 60) % 60);
         return;
     }
 
@@ -394,6 +414,11 @@ public Action Timer_Refrog(Handle timer, int userid)
     if (client != 0 && g_Status[client] == Status_Frog && IsPlayerAlive(client))
     {
         FrogBody(client, true);
+        if (g_bBefrogOnSpawn[client])
+        {
+            g_bBefrogOnSpawn[client] = false;
+            Befrog(client);
+        }
     }
     return Plugin_Stop;
 }
@@ -575,7 +600,7 @@ public int Handler_Vote(NativeVote vote, MenuAction action, int param1, int para
             vote.DisplayFail(NativeVotesFail_NotEnoughVotes);
             if (target != 0)
             {
-                MakeFrog(target);
+                MakeFrog(target, true, true);
             }
         }
         case MenuAction_VoteEnd:
@@ -601,20 +626,41 @@ public int Handler_Vote(NativeVote vote, MenuAction action, int param1, int para
             else
             {
                 vote.DisplayPass("%N virou sapo", target);
-                MakeFrog(target);
+                MakeFrog(target, true, true);
             }
         }
     }
     return 0;
 }
 
-void MakeFrog(int client)
+// hold: decided by a vote, so it sticks for eternal_frog_hold. announce: false when someone
+// comes back while still held (they aren't in the game yet: BeFrog waits for the spawn).
+void MakeFrog(int client, bool announce = true, bool hold = false)
 {
     g_Status[client] = Status_Frog;
+    if (hold)
+    {
+        HoldFrog(client);
+    }
+    if (!announce)
+    {
+        g_bBefrogOnSpawn[client] = true;
+        return;
+    }
     Freeze(client, false);
     FrogBody(client, true);
     LogAction(-1, client, "\"%L\" was turned into a frog", client);
 
+    Befrog(client);
+    if (announce)
+    {
+        MC_PrintToChatAll(TAG ... "{lightgreen}%N virou sapo!{default} Ribbit. Não morre, não atrapalha e ninguém liga pra ele.", client);
+        Announce(50, 205, 50, "%N VIROU SAPO!\nRibbit.", client);
+    }
+}
+
+void Befrog(int client)
+{
     if (CommandExists("sm_befrog"))
     {
         // BeFrog announces it in English; our own message says it in Portuguese.
@@ -625,8 +671,92 @@ void MakeFrog(int client)
     {
         TF2_RemoveAllWeapons(client);
     }
-    MC_PrintToChatAll(TAG ... "{lightgreen}%N virou sapo!{default} Ribbit. Não morre, não atrapalha e ninguém liga pra ele.", client);
-    Announce(50, 205, 50, "%N VIROU SAPO!\nRibbit.", client);
+}
+
+// Frog hold: the vote's decision sticks for eternal_frog_hold seconds.
+
+void LoadFrogs()
+{
+    g_Frogs.Clear();
+    File file = OpenFile(g_sFrogsPath, "r");
+    if (file == null)
+    {
+        return;
+    }
+    char line[96], parts[2][32];
+    int now = GetTime();
+    while (file.ReadLine(line, sizeof(line)))
+    {
+        TrimString(line);
+        if (ExplodeString(line, " ", parts, sizeof(parts), sizeof(parts[])) == 2)
+        {
+            int until = StringToInt(parts[1]);
+            if (until > now)
+            {
+                g_Frogs.SetValue(parts[0], until);
+            }
+        }
+    }
+    delete file;
+}
+
+void SaveFrogs()
+{
+    char dir[PLATFORM_MAX_PATH];
+    BuildPath(Path_SM, dir, sizeof(dir), "data/eternal");
+    if (!DirExists(dir))
+    {
+        CreateDirectory(dir, 511);
+    }
+    File file = OpenFile(g_sFrogsPath, "w");
+    if (file == null)
+    {
+        LogError("Could not write %s", g_sFrogsPath);
+        return;
+    }
+    StringMapSnapshot snap = g_Frogs.Snapshot();
+    char id[32];
+    int until, now = GetTime();
+    for (int i = 0; i < snap.Length; i++)
+    {
+        snap.GetKey(i, id, sizeof(id));
+        if (g_Frogs.GetValue(id, until) && until > now)
+        {
+            file.WriteLine("%s %d", id, until);
+        }
+    }
+    delete snap;
+    delete file;
+}
+
+void HoldFrog(int client)
+{
+    char id[32];
+    if (g_cvFrogHold.IntValue <= 0 || !GetClientAuthId(client, AuthId_SteamID64, id, sizeof(id)))
+    {
+        return;
+    }
+    g_Frogs.SetValue(id, GetTime() + g_cvFrogHold.IntValue);
+    SaveFrogs();
+}
+
+// Seconds left of a frog decision, 0 if none.
+int FrogHoldLeft(int client)
+{
+    char id[32];
+    int until;
+    if (!GetClientAuthId(client, AuthId_SteamID64, id, sizeof(id)) || !g_Frogs.GetValue(id, until))
+    {
+        return 0;
+    }
+    int left = until - GetTime();
+    if (left <= 0)
+    {
+        g_Frogs.Remove(id);
+        SaveFrogs();
+        return 0;
+    }
+    return left;
 }
 
 // Bans for cheating don't happen here: the player is kicked, remembered, and goes
@@ -723,9 +853,15 @@ public Action Cmd_Uncheater(int client, int args)
     StripQuotes(id);
     TrimString(id);
     NormalizeId(id);
+    // Also lets go of a frog decision still running (that list is by steamid64).
+    bool wasFrog = g_Frogs.Remove(id);
+    if (wasFrog)
+    {
+        SaveFrogs();
+    }
     if (!g_Caught.Remove(id))
     {
-        ReplyToCommand(client, "%s não está na lista do servidor.", id);
+        ReplyToCommand(client, wasFrog ? "%s não é mais sapo da votação." : "%s não está na lista do servidor.", id);
         return Plugin_Handled;
     }
 

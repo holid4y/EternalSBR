@@ -22,6 +22,7 @@ ConVar g_Debug;
 float g_HuntNext[MAXPLAYERS + 1];
 float g_ActionSince[MAXPLAYERS + 1][2];   // [client][0] RetreatToCover start, [1] SpyLurk start
 float g_LurkLimit[MAXPLAYERS + 1];
+bool g_Arena;                // Versus Saxton Hale: no objective to build for, capture or defend
 
 public void OnPluginStart()
 {
@@ -37,6 +38,16 @@ public void OnPluginStart()
 	g_OurHunts = new ArrayList();
 	RegServerCmd("atlas_actions", Cmd_Actions, "print every bot's current behaviour stack");
 	g_Debug = CreateConVar("atlas_behavior_debug", "0", "log every behaviour change this plugin makes");
+}
+
+public void OnMapStart()
+{
+	g_Arena = false;
+}
+
+public void OnConfigsExecuted()
+{
+	g_Arena = FindEntityByClassname(-1, "tf_logic_arena") != -1;
 }
 
 public void OnClientPutInServer(int client)
@@ -58,6 +69,24 @@ public void OnActionCreated(BehaviorAction action, int actor, const char[] name,
 		return;
 	}
 	if (actor < 1 || actor > MaxClients || !IsClientInGame(actor) || !IsFakeClient(actor)) return;
+	// In VSH the bots would wait at spawn: engineers for a building spot that doesn't exist,
+	// everyone else for a point that stays locked. They go after the enemy instead.
+	if (g_Arena && (StrEqual(name, "EngineerBuild") || StrEqual(name, "CapturePoint") || StrEqual(name, "DefendPoint")))
+	{
+		action.OnUpdate = Arena_OnUpdate;
+		return;
+	}
+	if (g_Arena && StrEqual(name, "SniperLurk"))
+	{
+		g_ActionSince[actor][1] = GetGameTime();
+		action.OnUpdate = ArenaLurk_OnUpdate;
+		return;
+	}
+	if (g_Arena && StrEqual(name, "Heal"))
+	{
+		action.OnUpdate = ArenaHeal_OnUpdate;
+		return;
+	}
 	if (StrEqual(name, "RetreatToCover"))
 	{
 		g_ActionSince[actor][0] = GetGameTime();
@@ -80,6 +109,39 @@ Action RetreatToCover_OnUpdate(BehaviorAction action, int actor, float interval,
 	if (GetGameTime() - g_ActionSince[actor][0] < 2.5) return Plugin_Continue;
 	if (GetClientHealth(actor) < GetEntProp(actor, Prop_Data, "m_iMaxHealth")) return Plugin_Continue;
 	return action.Done("healed up");
+}
+
+Action Arena_OnUpdate(BehaviorAction action, int actor, float interval, ActionResult result)
+{
+	BehaviorAction hunt = SeekAndDestroy(GetRandomFloat(40.0, 60.0));
+	if (hunt == INVALID_ACTION) return Plugin_Continue;
+	if (g_Debug.BoolValue) PrintToServer("atlas_behavior: %N hunts (arena)", actor);
+	return action.SuspendFor(hunt, "arena: hunting the enemy");
+}
+
+// A sniper lurks where it spawned; in the arena the boss is never coming to that spot.
+Action ArenaLurk_OnUpdate(BehaviorAction action, int actor, float interval, ActionResult result)
+{
+	if (GetGameTime() - g_ActionSince[actor][1] < 12.0) return Plugin_Continue;
+	g_ActionSince[actor][1] = GetGameTime() + 30.0;   // the next lurk waits for this hunt
+	BehaviorAction hunt = SeekAndDestroy(GetRandomFloat(25.0, 40.0));
+	if (hunt == INVALID_ACTION) return Plugin_Continue;
+	return action.SuspendFor(hunt, "arena: nothing comes to the sniper nest");
+}
+
+// Two bot medics end up healing each other at spawn forever. A medic with nobody but medics
+// left to heal goes fighting.
+Action ArenaHeal_OnUpdate(BehaviorAction action, int actor, float interval, ActionResult result)
+{
+	int team = GetClientTeam(actor);
+	for (int c = 1; c <= MaxClients; c++)
+	{
+		if (c != actor && IsClientInGame(c) && IsPlayerAlive(c) && GetClientTeam(c) == team && TF2_GetPlayerClass(c) != TFClass_Medic)
+			return Plugin_Continue;
+	}
+	BehaviorAction hunt = SeekAndDestroy(GetRandomFloat(20.0, 30.0));
+	if (hunt == INVALID_ACTION) return Plugin_Continue;
+	return action.SuspendFor(hunt, "arena: only medics left to heal");
 }
 
 // the game's own roaming hunt, built the way CTFBotCapturePoint::Update builds it

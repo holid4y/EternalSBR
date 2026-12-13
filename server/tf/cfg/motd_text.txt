@@ -14,7 +14,7 @@ COMANDOS NO CHAT
 REGRAS DA CASA
 - Respeito. Zoeira pode, perseguir os outros nao.
 - Sem cheat. Cheater conhecido entra congelado e o servidor vota:
-  kick, ou passar o resto do mapa como sapo.
+  kick, ou virar sapo por 12 horas.
 - Mapas e modelos baixam sozinhos. Se algo aparecer como erro,
   digite cl_downloadfilter all no console e entre de novo.
 - VIPs ganham unusual, australium, killstreak e tinta no !loadout.

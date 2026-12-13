@@ -55,6 +55,9 @@ char g_sPendingMap[PLATFORM_MAX_PATH];
 Mode g_PendingMode;
 ConVar g_cvScrambleCooldown;
 StringMap g_Aliases;
+float g_fLastVshRestart = -9999.0;
+float g_vBotPos[MAXPLAYERS + 1][3];       // VSH: where each RED player was at the last check
+float g_fBotStillSince[MAXPLAYERS + 1];
 static const char g_sAliases[][][] = {
     { "sm_mudarmapa",   "sm_rtv" },
     { "sm_trocarmapa",  "sm_rtv" },
@@ -130,6 +133,9 @@ public void OnPluginStart()
     g_hHud = CreateHudSynchronizer();
     HookEvent("player_hurt", Event_PlayerHurt);
     HookEvent("player_death", Event_PlayerDeath);
+    HookEvent("player_team", Event_PlayerTeam);
+    HookEvent("player_spawn", Event_PlayerSpawn);
+    CreateTimer(2.0, Timer_VshStuckBots, _, TIMER_REPEAT);
     g_cvScrambleCooldown    = CreateConVar("eternal_scramble_cooldown", "300", "Segundos entre duas votações de !scramble.", _, true, 0.0);
     g_cvAutoVote            = CreateConVar("eternal_mode_autovote", "1800", "A cada quantos segundos perguntar se trocam de modo ou continuam (0 = nunca).", _, true, 0.0);
     g_cvMvMBots             = CreateConVar("eternal_mvm_bots", "0", "In MvM, bots join RED until the team has this many players (0 = no bots). Only while a person is on the server.", _, true, 0.0, true, 6.0);
@@ -1214,6 +1220,10 @@ public void Event_PlayerHurt(Event event, const char[] name, bool dontBroadcast)
 
 public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast)
 {
+    if (g_CurrentMode == Mode_VSH)
+    {
+        CreateTimer(1.0, Timer_VshCheckHumans, _, TIMER_FLAG_NO_MAPCHANGE);
+    }
     int attacker = GetClientOfUserId(event.GetInt("attacker"));
     if (attacker > 0 && g_iHeadsBefore[attacker] != -1)
     {
@@ -1396,4 +1406,198 @@ public Action Cmd_TimeLeft(int client, int args)
         MC_ReplyToCommand(client, TAG ... "Faltam {lightgreen}%d:%02d{default} para trocar de mapa.", left / 60, left % 60);
     }
     return Plugin_Handled;
+}
+
+// VSH is arena: whoever joins mid-round waits dead for the next one. When people finish
+// downloading and the round running is bots only, start it over so they get to play.
+public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (g_CurrentMode != Mode_VSH || client == 0 || IsFakeClient(client) || event.GetBool("disconnect") || event.GetInt("team") < 2)
+    {
+        return;
+    }
+    CreateTimer(2.0, Timer_VshCheckRestart, _, TIMER_FLAG_NO_MAPCHANGE);
+}
+
+// In VSH a bot engineer waits for a spot to build that the arena doesn't have, and bot snipers
+// and spies hide at spawn. RED bots that spawn as one of those fight as another class.
+public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (g_CurrentMode != Mode_VSH || client == 0 || !IsFakeClient(client) || GetClientTeam(client) != view_as<int>(TFTeam_Red))
+    {
+        return;
+    }
+    TFClassType cls = TF2_GetPlayerClass(client);
+    if (cls == TFClass_Engineer || cls == TFClass_Sniper || cls == TFClass_Spy)
+    {
+        RequestFrame(Frame_VshBotClass, GetClientUserId(client));
+    }
+}
+
+public void Frame_VshBotClass(int userid)
+{
+    int client = GetClientOfUserId(userid);
+    if (client == 0 || !IsPlayerAlive(client) || GetClientTeam(client) != view_as<int>(TFTeam_Red))
+    {
+        return;
+    }
+    static const TFClassType fighters[] = { TFClass_Scout, TFClass_Soldier, TFClass_Pyro, TFClass_DemoMan, TFClass_Heavy };
+    TF2_SetPlayerClass(client, fighters[GetRandomInt(0, sizeof(fighters) - 1)], _, true);
+    TF2_RegeneratePlayer(client);
+}
+
+// Some VSH maps had their nav built with the spawn doors shut, so bots can't path out of spawn.
+// A RED bot that hasn't moved for a while, away from everyone, goes to where a teammate stood
+// two seconds ago (a real player if there is one). Works the same on every map.
+public Action Timer_VshStuckBots(Handle timer)
+{
+    if (g_CurrentMode != Mode_VSH)
+    {
+        return Plugin_Continue;
+    }
+    bool running = GameRules_GetRoundState() == RoundState_RoundRunning;
+    float now = GetEngineTime();
+    float prev[MAXPLAYERS + 1][3];
+    float pos[3];
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        prev[i] = g_vBotPos[i];
+        if (!IsClientInGame(i) || !IsPlayerAlive(i) || GetClientTeam(i) != view_as<int>(TFTeam_Red))
+        {
+            g_fBotStillSince[i] = now;
+            continue;
+        }
+        GetClientAbsOrigin(i, pos);
+        if (!running || GetVectorDistance(pos, g_vBotPos[i]) > 64.0)
+        {
+            g_fBotStillSince[i] = now;
+        }
+        g_vBotPos[i] = pos;
+    }
+    if (!running)
+    {
+        return Plugin_Continue;
+    }
+
+    for (int bot = 1; bot <= MaxClients; bot++)
+    {
+        if (!IsClientInGame(bot) || !IsFakeClient(bot) || !IsPlayerAlive(bot) || GetClientTeam(bot) != view_as<int>(TFTeam_Red)
+            || now - g_fBotStillSince[bot] < 12.0)
+        {
+            continue;
+        }
+        int best = 0;
+        bool bestHuman = false;
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (i == bot || !IsClientInGame(i) || !IsPlayerAlive(i) || GetClientTeam(i) != view_as<int>(TFTeam_Red)
+                || now - g_fBotStillSince[i] < 0.5 || GetVectorDistance(g_vBotPos[bot], prev[i]) < 400.0)
+            {
+                continue;   // only teammates that are moving and away from the stuck bot
+            }
+            if (now - g_fBotStillSince[i] >= 12.0)
+            {
+                continue;
+            }
+            bool human = !IsFakeClient(i);
+            if (best == 0 || (human && !bestHuman))
+            {
+                best = i;
+                bestHuman = human;
+            }
+        }
+        if (best == 0)
+        {
+            continue;
+        }
+        float dest[3];
+        dest = prev[best];
+        dest[2] += 8.0;
+        float zero[3];
+        TeleportEntity(bot, dest, NULL_VECTOR, zero);
+        g_vBotPos[bot] = dest;
+        g_fBotStillSince[bot] = now;
+    }
+    return Plugin_Continue;
+}
+
+// Bots only fill the round: once every real player is dead, the bots left in RED go too and
+// the boss takes the round instead of a bots-only match nobody is watching.
+public Action Timer_VshCheckHumans(Handle timer)
+{
+    RoundState state = GameRules_GetRoundState();
+    if (g_CurrentMode != Mode_VSH || (state != RoundState_RoundRunning && state != RoundState_Stalemate))
+    {
+        return Plugin_Stop;
+    }
+    int humans = 0;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (!IsClientInGame(i) || IsFakeClient(i) || GetClientTeam(i) < 2 || IsPunished(i))
+        {
+            continue;
+        }
+        if (IsPlayerAlive(i))
+        {
+            return Plugin_Stop;
+        }
+        humans++;
+    }
+    if (humans == 0)
+    {
+        return Plugin_Stop;   // nobody real on a team: let the bots play it out
+    }
+    int slain = 0;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        // frogs are immortal and would hold the round forever
+        if (IsClientInGame(i) && IsPlayerAlive(i) && GetClientTeam(i) == view_as<int>(TFTeam_Red) && (IsFakeClient(i) || IsPunished(i)))
+        {
+            ForcePlayerSuicide(i);
+            slain++;
+        }
+    }
+    if (slain > 0)
+    {
+        MC_PrintToChatAll(TAG ... "Todos os jogadores de verdade caíram, a rodada acabou.");
+    }
+    return Plugin_Stop;
+}
+
+public Action Timer_VshCheckRestart(Handle timer)
+{
+    if (g_CurrentMode != Mode_VSH || GetEngineTime() - g_fLastVshRestart < 30.0)
+    {
+        return Plugin_Stop;
+    }
+    RoundState state = GameRules_GetRoundState();
+    if (state != RoundState_RoundRunning && state != RoundState_Stalemate)
+    {
+        return Plugin_Stop;
+    }
+
+    int waiting = 0;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (!IsClientInGame(i) || IsFakeClient(i) || GetClientTeam(i) < 2 || IsPunished(i))
+        {
+            continue;
+        }
+        if (IsPlayerAlive(i))
+        {
+            return Plugin_Stop;   // someone real is already playing this round
+        }
+        waiting++;
+    }
+    if (waiting == 0)
+    {
+        return Plugin_Stop;
+    }
+
+    g_fLastVshRestart = GetEngineTime();
+    MC_PrintToChatAll(TAG ... "Chegou gente de verdade! A rodada só tinha bots e vai {gold}recomeçar{default} em 3 s.");
+    ServerCommand("mp_restartgame 3");
+    return Plugin_Stop;
 }

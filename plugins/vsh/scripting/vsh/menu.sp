@@ -1,0 +1,220 @@
+static Menu g_hMenuError;
+static Menu g_hMenuMain;
+static Menu g_hMenuCredits;
+
+void Menu_Init()
+{
+	char buffer[512];
+	
+	// Create menus.
+	// TODO add translations support.
+	
+	// Error Menu
+	g_hMenuError = new Menu(Menu_SelectError);
+	g_hMenuError.SetTitle("Você achou um menu de erro, não era para estar aqui... ops!\nAvise um admin sobre isso...");
+	g_hMenuError.AddItem("back", "<- Menu principal");
+	
+	// Main Menu
+	g_hMenuMain = new Menu(Menu_SelectMain);
+	g_hMenuMain.SetTitle("[VSH REWRITE] - %s.%s", PLUGIN_VERSION, PLUGIN_VERSION_REVISION);
+	g_hMenuMain.AddItem("class", "Classes e armas (!vshclass)");
+	g_hMenuMain.AddItem("boss", "Chefes (!vshboss)");
+	g_hMenuMain.AddItem("bossmulti", "Chefes em grupo (!vshmultiboss)");
+	g_hMenuMain.AddItem("modifiers", "Modificadores (!vshmodifiers)");
+	g_hMenuMain.AddItem("queue", "Fila (!vshnext)");
+	g_hMenuMain.AddItem("preference", "Configurações (!vshsettings)");
+	g_hMenuMain.AddItem("altweapon", "Armas alternativas (!altweapon)");
+	g_hMenuMain.AddItem("blacklist", "Chefes bloqueados (!vshblacklist)");
+	g_hMenuMain.AddItem("duopref", "Dupla (!duopref)");
+	g_hMenuMain.AddItem("credit", "Créditos (!vshcredits)");
+	
+	// Credits
+	g_hMenuCredits = new Menu(Menu_SelectCredits);
+	Format(buffer, sizeof(buffer), "Créditos");
+	Format(buffer, sizeof(buffer), "%s \n", buffer);
+	Format(buffer, sizeof(buffer), "%s \nProgramação: 42", buffer);
+	Format(buffer, sizeof(buffer), "%s \nProgramação original: Kenzzer", buffer);
+	Format(buffer, sizeof(buffer), "%s \n", buffer);
+	Format(buffer, sizeof(buffer), "%s \nEggman - criador do primeiro VSH", buffer);
+	Format(buffer, sizeof(buffer), "%s \nKirillian - vários modelos de chefe", buffer);
+	Format(buffer, sizeof(buffer), "%s \nSediSocks - modelo do Announcer", buffer);
+	Format(buffer, sizeof(buffer), "%s \nArtvin & Crusty - modelo modificado do Saxton Hale", buffer);
+	Format(buffer, sizeof(buffer), "%s \nArtvin - correção do som de acerto corpo a corpo", buffer);
+	Format(buffer, sizeof(buffer), "%s \nsarysa - conceito do Yeti modificado", buffer);
+	Format(buffer, sizeof(buffer), "%s \nAlex Turtle & Chillax - primeiros testadores do Rewrite", buffer);
+	Format(buffer, sizeof(buffer), "%s \nwo - testador", buffer);
+	Format(buffer, sizeof(buffer), "%s \nRed Sun - comunidade anfitriã!", buffer);
+	g_hMenuCredits.SetTitle(buffer);
+	g_hMenuCredits.AddItem("back", "<- Voltar");
+	
+	MenuAdmin_Init();
+	MenuBoss_Init();
+}
+
+void Menu_DisplayError(int iClient)
+{
+	g_hMenuError.Display(iClient, MENU_TIME_FOREVER);
+	ThrowError("[VSH] Entered error menu!");
+}
+
+public int Menu_SelectError(Menu hMenu, MenuAction action, int iClient, int iSelect)
+{
+	if (action != MenuAction_Select) return 0;
+	
+	Menu_DisplayMain(iClient);
+	return 0;
+}
+
+void Menu_DisplayMain(int iClient)
+{
+	g_hMenuMain.Display(iClient, MENU_TIME_FOREVER);
+}
+
+public int Menu_SelectMain(Menu hMenu, MenuAction action, int iClient, int iSelect)
+{
+	if (action != MenuAction_Select) return 0;
+	
+	char sSelect[32];
+	hMenu.GetItem(iSelect, sSelect, sizeof(sSelect));
+	
+	if (StrEqual(sSelect, "class"))
+		MenuWeapon_DisplayMain(iClient);
+	else if (StrEqual(sSelect, "boss"))
+		MenuBoss_DisplayList(iClient, VSHClassType_Boss, MenuBoss_CallbackInfo);
+	else if (StrEqual(sSelect, "bossmulti"))
+		MenuBoss_DisplayList(iClient, VSHClassType_BossMulti, MenuBoss_CallbackInfo);
+	else if (StrEqual(sSelect, "modifiers"))
+		MenuBoss_DisplayList(iClient, VSHClassType_Modifier, MenuBoss_CallbackInfo);
+	else if (StrEqual(sSelect, "queue"))
+		Menu_DisplayQueue(iClient);
+	else if (StrEqual(sSelect, "preference"))
+		Menu_DisplayPreferences(iClient);
+	else if (StrEqual(sSelect, "altweapon"))
+		MenuAltWeapon_DisplayList(iClient);
+	else if (StrEqual(sSelect, "blacklist"))
+		MenuBlacklist_DisplayMain(iClient);
+	else if (StrEqual(sSelect, "duopref"))
+		MenuDuoParty_Display(iClient);
+	else if (StrEqual(sSelect, "credit"))
+		Menu_DisplayCredits(iClient);
+	else
+		Menu_DisplayError(iClient);
+	
+	return 0;
+}
+
+void Menu_DisplayQueue(int iClient)
+{
+	Menu hMenuQueue = new Menu(Menu_SelectQueue);
+	
+	char buffer[512];
+	Format(buffer, sizeof(buffer), "Fila:");
+
+	for (int i = 1; i <= 8; i++)
+	{
+		int iPlayer = Queue_GetPlayerFromRank(i);
+
+		if (0 < iPlayer <= MaxClients && DuoParty_GetQueuePartner(iPlayer) > 0)
+		{
+			char sEntry[128];
+			DuoParty_GetEntryName(iPlayer, sEntry, sizeof(sEntry));
+			Format(buffer, sizeof(buffer), "%s\n%i) - %s (%i)", buffer, i, sEntry, Queue_GetEntryPoints(iPlayer));
+		}
+		else if (0 < iPlayer <= MaxClients)
+			Format(buffer, sizeof(buffer), "%s\n%i) - %N (%i)", buffer, i, iPlayer, Queue_PlayerGetPoints(iPlayer));
+		else
+			Format(buffer, sizeof(buffer), "%s\n%i) - ", buffer, i);
+	}
+	
+	int iPoints = Queue_PlayerGetPoints(iClient);
+	if (iPoints >= 0)
+		Format(buffer, sizeof(buffer), "%s\nSeus pontos de fila: %i", buffer, iPoints);
+	else
+		Format(buffer, sizeof(buffer), "%s\nSeus pontos de fila ainda estão carregando, tente daqui a pouco", buffer, iPoints);
+	
+	hMenuQueue.SetTitle(buffer);
+	hMenuQueue.AddItem("back", "<- Voltar");
+	hMenuQueue.Display(iClient, MENU_TIME_FOREVER);
+}
+
+public int Menu_SelectQueue(Menu hMenu, MenuAction action, int iClient, int iSelect)
+{
+	if (action == MenuAction_End)
+	{
+		delete hMenu;
+		return 0;
+	}
+	
+	if (action != MenuAction_Select) return 0;
+
+	Menu_DisplayMain(iClient);
+	return 0;
+}
+
+void Menu_DisplayPreferences(int iClient)
+{
+	//Create new menu, and display whenever if it enabled or not
+	Menu hMenuPreferences = new Menu(Menu_SelectPreferences);
+	hMenuPreferences.SetTitle("Preferências");
+	
+	for (SaxtonHalePreferences nPreferences; nPreferences < view_as<SaxtonHalePreferences>(sizeof(g_strPreferencesName)); nPreferences++)
+	{
+		if (StrEmpty(g_strPreferencesName[nPreferences]))
+			continue;
+		
+		char buffer[512];
+		if (Preferences_Get(iClient, nPreferences))
+			Format(buffer, sizeof(buffer), "%s (Ligado)", g_strPreferencesName[nPreferences]);
+		else
+			Format(buffer, sizeof(buffer), "%s (Desligado)", g_strPreferencesName[nPreferences]);
+		
+		hMenuPreferences.AddItem(g_strPreferencesName[nPreferences], buffer);
+	}
+	
+	hMenuPreferences.AddItem("back", "<- Voltar");
+	hMenuPreferences.Display(iClient, MENU_TIME_FOREVER);
+}
+
+public int Menu_SelectPreferences(Menu hMenu, MenuAction action, int iClient, int iSelect)
+{
+	if (action == MenuAction_End)
+	{
+		delete hMenu;
+		return 0;
+	}
+	
+	if (action != MenuAction_Select) return 0;
+	
+	char sSelect[32];
+	hMenu.GetItem(iSelect, sSelect, sizeof(sSelect));
+	
+	//Find preferences thats selected
+	for (SaxtonHalePreferences nPreferences; nPreferences < view_as<SaxtonHalePreferences>(sizeof(g_strPreferencesName)); nPreferences++)
+	{
+		if (StrEqual(sSelect, g_strPreferencesName[nPreferences]))
+		{
+			ClientCommand(iClient, "vsh_preferences %s", g_strPreferencesName[nPreferences]);
+			return 0;
+		}
+	}
+	
+	if (StrEqual(sSelect, "back"))
+		Menu_DisplayMain(iClient);
+	else
+		Menu_DisplayError(iClient);
+	
+	return 0;
+}
+
+void Menu_DisplayCredits(int iClient)
+{
+	g_hMenuCredits.Display(iClient, MENU_TIME_FOREVER);
+}
+
+public int Menu_SelectCredits(Menu hMenu, MenuAction action, int iClient, int iSelect)
+{
+	if (action != MenuAction_Select) return 0;
+
+	Menu_DisplayMain(iClient);
+	return 0;
+}
