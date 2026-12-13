@@ -1,0 +1,9 @@
+// Copy to eternal_gifts.cfg on the server (it stays out of the repo: it holds SteamIDs).
+// Item numbers come from tf/scripts/items/items_game.txt.
+"gifts"
+{
+    "[U:1:123456]"
+    {
+        "30835"    "pyro"     // Pyro the Flamedeer
+    }
+}

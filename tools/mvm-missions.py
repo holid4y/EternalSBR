@@ -10,6 +10,10 @@ assumed to be stock TF2 and only listed at the end.
 
 The output is a custom folder (scripts/population, materials, models, sound...) for
 tf/custom/eternal_mvm. Players get the assets through FastDL; nothing to install.
+It also writes scripts/eternal_downloads/<map>.txt, the files each map's missions need,
+which the eternal plugin puts in the download table. Redo only the lists with:
+
+    tools/mvm-missions.py --lists build/missions
 """
 import json
 import re
@@ -59,6 +63,68 @@ class Repo:
         url = f"https://raw.githubusercontent.com/{self.name}/{self.branch}/{urllib.parse.quote(path)}"
         with urllib.request.urlopen(url, timeout=60) as r:
             return r.read()
+
+
+class LocalRepo(Repo):
+    """The built custom folder (plus extra folders), searched like a repository."""
+
+    def __init__(self, *roots: Path):
+        self.roots = [r for r in roots if r.is_dir()]
+        self.where: dict[str, Path] = {}
+        for root in self.roots:
+            for f in root.rglob("*"):
+                if f.is_file():
+                    self.where.setdefault(f.relative_to(root).as_posix(), f)
+        self.files = list(self.where)
+        self.by_lower = {p.lower(): p for p in self.files}
+        self.by_base = {}
+        for p in self.files:
+            self.by_base.setdefault(p.rsplit("/", 1)[-1].lower(), []).append(p)
+
+    def fetch(self, path: str) -> bytes:
+        return self.where[path].read_bytes()
+
+
+def write_download_lists(out: Path, extra: Path, mapcycle: Path) -> None:
+    """Per-map lists of the assets its missions use. The server only sends players files that
+    are in the download table, and the eternal plugin fills it from scripts/eternal_downloads."""
+    repo = LocalRepo(out, extra)
+    maps = sorted((m.strip() for m in mapcycle.read_text().splitlines()
+                   if m.strip().startswith("mvm_")), key=len, reverse=True)
+    tmp = out.parent / ".mission-model.mdl"
+    lists: dict[str, set[str]] = {}
+    for pop in sorted((out / "scripts/population").glob("*.pop")):
+        name = pop.stem.lower()
+        owner = next((m for m in maps if name == m or name.startswith(m + "_")), None)
+        if owner is None:
+            continue   # a #base template, pulled in by the missions that use it
+        seen, queue = set(), [f"scripts/population/{pop.name}"]
+        while queue:
+            path = queue.pop()
+            if path in seen:
+                continue
+            seen.add(path)
+            low = path.lower()
+            data = repo.fetch(path)
+            if low.endswith((".pop", ".lua", ".nut")):
+                found, _ = refs_in_text(repo, data.decode("utf-8", "replace"))
+            elif low.endswith(".vmt"):
+                found = refs_in_vmt(repo, data.decode("utf-8", "replace"))
+            elif low.endswith(".mdl"):
+                found = refs_in_mdl(repo, path, data, tmp)
+            else:
+                found = []
+            queue.extend(found)
+        assets = {p for p in seen if not p.lower().endswith((".pop", ".lua", ".nut"))}
+        lists.setdefault(owner, set()).update(assets)
+    tmp.unlink(missing_ok=True)
+    dest = out / "scripts/eternal_downloads"
+    dest.mkdir(parents=True, exist_ok=True)
+    for f in dest.glob("*.txt"):
+        f.unlink()
+    for m, files in sorted(lists.items()):
+        (dest / f"{m}.txt").write_text("".join(f + "\n" for f in sorted(files)))
+    print("  download lists:", ", ".join(f"{m} {len(f)}" for m, f in sorted(lists.items())))
 
 
 def gh(endpoint: str):
@@ -147,6 +213,11 @@ def refs_in_mdl(repo: Repo, path: str, data: bytes, tmp: Path) -> list[str]:
 
 
 def main() -> None:
+    if len(sys.argv) == 3 and sys.argv[1] == "--lists":
+        root = Path(__file__).resolve().parent.parent
+        write_download_lists(Path(sys.argv[2]), root / "server/mvm-icons",
+                             root / "server/tf/cfg/mapcycle_mvm.txt")
+        return
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     listing = [l.split(None, 1) for l in Path(sys.argv[1]).read_text().splitlines()
@@ -193,6 +264,8 @@ def main() -> None:
     pops = sorted(p.name for p in (out / "scripts/population").glob("*.pop"))
     print(f"missions: {len(listing)} listed, {len(done)} files, {size / 1e6:.1f} MB -> {out}")
     print("  population files:", len(pops))
+    root = Path(__file__).resolve().parent.parent
+    write_download_lists(out, root / "server/mvm-icons", root / "server/tf/cfg/mapcycle_mvm.txt")
     if missing:
         print("  not in the repositories (stock TF2, or the mission may miss them):")
         for ref, where in sorted(missing.items()):

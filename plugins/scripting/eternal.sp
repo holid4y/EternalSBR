@@ -141,8 +141,36 @@ Mode ModeOfMap(const char[] map)
     return StrContains(display, "mvm_", false) == 0 ? Mode_MvM : Mode_Vanilla;
 }
 
+// Community missions use icons, models and sounds the players don't have. The server only
+// sends files in the download table, so add the ones this map's missions need.
+void AddMissionDownloads()
+{
+    char map[PLATFORM_MAX_PATH], path[PLATFORM_MAX_PATH], line[PLATFORM_MAX_PATH];
+    GetCurrentMap(map, sizeof(map));
+    GetMapDisplayName(map, map, sizeof(map));
+    FormatEx(path, sizeof(path), "scripts/eternal_downloads/%s.txt", map);
+    File f = OpenFile(path, "r", true);
+    if (f == null)
+    {
+        return;
+    }
+    int n = 0;
+    while (f.ReadLine(line, sizeof(line)))
+    {
+        TrimString(line);
+        if (line[0] != '\0')
+        {
+            AddFileToDownloadsTable(line);
+            n++;
+        }
+    }
+    delete f;
+    LogMessage("Added %d mission files to the download table for %s.", n, map);
+}
+
 public void OnMapStart()
 {
+    AddMissionDownloads();
     char map[PLATFORM_MAX_PATH];
     GetCurrentMap(map, sizeof(map));
     g_CurrentMode = ModeOfMap(map);
