@@ -894,7 +894,9 @@ void ApplyRefits(int client, int itemIndex, bool toRefit)
         int ent = -1;
         while ((ent = FindEntityByClassname(ent, wearableClasses[c])) != -1)
         {
-            if (GetEntPropEnt(ent, Prop_Send, "m_hOwnerEntity") != client)
+            // item 65535: not a cosmetic (eternal_loadout's coloured Australium weapons)
+            if (GetEntPropEnt(ent, Prop_Send, "m_hOwnerEntity") != client
+                || GetEntProp(ent, Prop_Send, "m_iItemDefinitionIndex") == 65535)
             {
                 continue;
             }
@@ -1996,7 +1998,9 @@ void SetWearablesVisibility(int client, bool gameplayOnly, bool unhide)
         int ent = -1;
         while ((ent = FindEntityByClassname(ent, wearableClasses[c])) != -1)
         {
-            if (GetEntPropEnt(ent, Prop_Send, "m_hOwnerEntity") != client)
+            // item 65535: not a cosmetic (eternal_loadout's coloured Australium weapons)
+            if (GetEntPropEnt(ent, Prop_Send, "m_hOwnerEntity") != client
+                || GetEntProp(ent, Prop_Send, "m_iItemDefinitionIndex") == 65535)
             {
                 continue;
             }

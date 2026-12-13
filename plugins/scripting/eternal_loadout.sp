@@ -22,6 +22,8 @@
 #include <tf2utils>
 #undef REQUIRE_PLUGIN
 #include <tf2attributes>
+
+#define EF_NODRAW (1 << 5)
 #define REQUIRE_PLUGIN
 
 native bool Eternal_IsPunished(int client);   // eternal_sentinel: frogs and frozen cheaters
@@ -204,25 +206,174 @@ void AussieName(int value, char[] name, int maxlen)
     }
 }
 
-// Swaps the weapon to the recoloured copy of its model, when that colour has one.
+// Weapons that got a colour: entity -> colour + 1.
+int g_WeaponAussie[2049];
+// What is shown in place of the active weapon, per player.
+int g_AussieView[MAXPLAYERS + 1] = { INVALID_ENT_REFERENCE, ... };
+int g_AussieArms[MAXPLAYERS + 1] = { INVALID_ENT_REFERENCE, ... };
+int g_AussieWorld[MAXPLAYERS + 1] = { INVALID_ENT_REFERENCE, ... };
+int g_AussieHidden[MAXPLAYERS + 1] = { INVALID_ENT_REFERENCE, ... };
+
 void ApplyAussieColour(int ent, int colour)
 {
-    char model[PLATFORM_MAX_PATH], swap[PLATFORM_MAX_PATH];
-    GetEntPropString(ent, Prop_Data, "m_ModelName", model, sizeof(model));
+    char swap[PLATFORM_MAX_PATH];
+    g_WeaponAussie[ent] = colour + 1;
+    if (!AussieModelFor(ent, swap, sizeof(swap)))
+    {
+        g_WeaponAussie[ent] = 0;
+    }
+}
+
+bool AussieModelFor(int weapon, char[] swap, int maxlen)
+{
+    int colour = g_WeaponAussie[weapon] - 1;
+    if (colour < 0 || colour >= g_AussieCount)
+    {
+        return false;
+    }
+    char model[PLATFORM_MAX_PATH];
+    GetEntPropString(weapon, Prop_Data, "m_ModelName", model, sizeof(model));
     for (int i = 0; model[i] != '\0'; i++)
     {
         model[i] = CharToLower(model[i]);
     }
-    if (!g_AussieModels[colour].GetString(model, swap, sizeof(swap)))
+    return g_AussieModels[colour].GetString(model, swap, maxlen);
+}
+
+public void OnEntityDestroyed(int entity)
+{
+    if (entity > 0 && entity < sizeof(g_WeaponAussie))
+    {
+        g_WeaponAussie[entity] = 0;
+    }
+}
+
+public void OnClientPutInServer(int client)
+{
+    SDKHook(client, SDKHook_WeaponSwitchPost, OnWeaponSwitchPost);
+}
+
+public void OnWeaponSwitchPost(int client, int weapon)
+{
+    UpdateAussieView(client);
+}
+
+public void Event_DeathAussie(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (client != 0 && !(event.GetInt("death_flags") & 32))   // 32: feign death
+    {
+        DetachAussie(client);
+    }
+}
+
+// The weapon you hold in first person is drawn by the client on top of the viewmodel, from the
+// item's own model, so a server-side model swap only shows to others. Instead the real
+// viewmodel is hidden and the arms and the coloured weapon go on it as viewmodel wearables, and
+// in third person a wearable with the coloured model covers the invisible weapon.
+void UpdateAussieView(int client)
+{
+    DetachAussie(client);
+    if (!IsClientInGame(client) || !IsPlayerAlive(client))
     {
         return;
     }
-    int index = PrecacheModel(swap);
-    SetEntProp(ent, Prop_Send, "m_iWorldModelIndex", index);
-    for (int i = 0; i < 4; i++)
+    int weapon = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
+    char model[PLATFORM_MAX_PATH], arms[PLATFORM_MAX_PATH];
+    if (weapon <= MaxClients || !IsValidEntity(weapon) || !AussieModelFor(weapon, model, sizeof(model)))
     {
-        SetEntProp(ent, Prop_Send, "m_nModelIndexOverrides", index, _, i);
+        return;
     }
+    ArmModel(client, arms, sizeof(arms));
+    PrecacheModel(arms);
+
+    g_AussieArms[client] = Wear(client, "tf_wearable_vm", arms);
+    g_AussieView[client] = Wear(client, "tf_wearable_vm", model);
+    g_AussieWorld[client] = Wear(client, "tf_wearable", model);
+
+    int view = GetEntPropEnt(client, Prop_Send, "m_hViewModel");
+    if (view > MaxClients && IsValidEntity(view))
+    {
+        SetEntProp(view, Prop_Send, "m_fEffects", GetEntProp(view, Prop_Send, "m_fEffects") | EF_NODRAW);
+    }
+    SetEntityRenderMode(weapon, RENDER_TRANSCOLOR);
+    SetEntityRenderColor(weapon, 255, 255, 255, 0);
+    g_AussieHidden[client] = EntIndexToEntRef(weapon);
+}
+
+void DetachAussie(int client)
+{
+    int refs[3];
+    refs[0] = g_AussieArms[client];
+    refs[1] = g_AussieView[client];
+    refs[2] = g_AussieWorld[client];
+    for (int i = 0; i < sizeof(refs); i++)
+    {
+        int ent = EntRefToEntIndex(refs[i]);
+        if (ent > MaxClients && IsClientInGame(client))
+        {
+            TF2_RemoveWearable(client, ent);
+        }
+    }
+    g_AussieArms[client] = g_AussieView[client] = g_AussieWorld[client] = INVALID_ENT_REFERENCE;
+
+    int weapon = EntRefToEntIndex(g_AussieHidden[client]);
+    if (weapon > MaxClients)
+    {
+        SetEntityRenderMode(weapon, RENDER_NORMAL);
+        SetEntityRenderColor(weapon, 255, 255, 255, 255);
+    }
+    g_AussieHidden[client] = INVALID_ENT_REFERENCE;
+
+    if (IsClientInGame(client))
+    {
+        int view = GetEntPropEnt(client, Prop_Send, "m_hViewModel");
+        if (view > MaxClients && IsValidEntity(view))
+        {
+            SetEntProp(view, Prop_Send, "m_fEffects", GetEntProp(view, Prop_Send, "m_fEffects") & ~EF_NODRAW);
+        }
+    }
+}
+
+// Item 65535 (none): tf2_modelmanager leaves these alone when it hides cosmetics.
+int Wear(int client, const char[] classname, const char[] model)
+{
+    int ent = CreateEntityByName(classname);
+    if (ent == -1)
+    {
+        return INVALID_ENT_REFERENCE;
+    }
+    SetEntProp(ent, Prop_Send, "m_iItemDefinitionIndex", 65535);
+    DispatchSpawn(ent);
+    SetEntityModel(ent, model);
+    TF2Util_EquipPlayerWearable(client, ent);
+    TF2Util_SetWearableAlwaysValid(ent, true);
+    return EntIndexToEntRef(ent);
+}
+
+void ArmModel(int client, char[] out, int maxlen)
+{
+    static const char arms[][] =
+    {
+        "",
+        "models/weapons/c_models/c_scout_arms.mdl",
+        "models/weapons/c_models/c_sniper_arms.mdl",
+        "models/weapons/c_models/c_soldier_arms.mdl",
+        "models/weapons/c_models/c_demo_arms.mdl",
+        "models/weapons/c_models/c_medic_arms.mdl",
+        "models/weapons/c_models/c_heavy_arms.mdl",
+        "models/weapons/c_models/c_pyro_arms.mdl",
+        "models/weapons/c_models/c_spy_arms.mdl",
+        "models/weapons/c_models/c_engineer_arms.mdl"
+    };
+    TFClassType cls = TF2_GetPlayerClass(client);
+    int melee = GetPlayerWeaponSlot(client, TFWeaponSlot_Melee);
+    if (cls == TFClass_Engineer && melee != -1 && GetEntProp(melee, Prop_Send, "m_iItemDefinitionIndex") == 142)
+    {
+        strcopy(out, maxlen, "models/weapons/c_models/c_engineer_gunslinger.mdl");
+        return;
+    }
+    strcopy(out, maxlen, arms[view_as<int>(cls)]);
 }
 
 public void OnPluginStart()
@@ -244,6 +395,14 @@ public void OnPluginStart()
     }
 
     HookEvent("post_inventory_application", Event_Inventory, EventHookMode_Post);
+    HookEvent("player_death", Event_DeathAussie);
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i))
+        {
+            OnClientPutInServer(i);
+        }
+    }
     g_ByDef = new StringMap();
     LoadItems();
 
@@ -510,6 +669,10 @@ bool CanUseFx()
 // Effects only show up for VIPs, so someone who loses VIP keeps the items without the extras.
 void ApplyWeaponFx(int client, int cls, int slot, int ent)
 {
+    if (ent > 0 && ent < sizeof(g_WeaponAussie))
+    {
+        g_WeaponAussie[ent] = 0;   // the weapon may be the same entity as before
+    }
     if (ent == -1 || !CanUseFx() || !IsVip(client))
     {
         return;
@@ -594,6 +757,7 @@ public void Frame_Apply(int userid)
     if (client != 0 && IsClientInGame(client) && IsPlayerAlive(client) && !IsPunished(client))
     {
         Apply(client);
+        UpdateAussieView(client);
     }
 }
 
@@ -991,6 +1155,17 @@ void Pick(int client, int def)
         ClearCosmeticFx(client, cls, free);
     }
     Save(client, cls);
+    bool weapon = SlotFor(item, cls) != SLOTS;
+    if (weapon && GameRules_GetProp("m_bPlayingMedieval"))
+    {
+        MC_PrintToChat(client, TAG ... "{lightgreen}%s{default} salvo no loadout do %s. No Medieval as armas são as do modo; ela volta nos outros modos.", item.name, g_sClassTitles[cls]);
+        return;
+    }
+    if (weapon && FindEntityByClassname(-1, "tf_logic_arena") != -1)
+    {
+        MC_PrintToChat(client, TAG ... "{lightgreen}%s{default} salvo no loadout do %s. No Saxton Hale as armas são as do modo; ela volta nos outros modos.", item.name, g_sClassTitles[cls]);
+        return;
+    }
     MC_PrintToChat(client, TAG ... "{lightgreen}%s{default} no loadout do %s. %s", item.name, g_sClassTitles[cls], Refresh(client) ? "Já está com você." : "Vale no próximo armário ou respawn.");
 }
 
