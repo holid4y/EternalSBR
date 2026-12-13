@@ -20,6 +20,7 @@ and custom content is served over HTTPS.
 |---|---|
 | `eternal` | Vanilla and MvM modes. The mode follows the map (`mvm_*` is MvM), so `!mode` starts a vote to switch, admins use `sm_setmode <vanilla\|mvm> [map]`, and each mode runs its own cfg from `cfg/eternal/`. In MvM it fills RED with bots up to `eternal_mvm_bots` players while someone is on, and they leave as people join. Also the `!commands` menu, the Call Vote map vote as a plain yes/no, and the first bot on an empty server. |
 | `tf2_modelmanager` | Players pick a custom model for their class with `!mm`. My fork of FlaminSarge's Model Manager: models load from a main list plus drop-in files, the choice is saved by name, and bots (MvM robots included) are left alone. |
+| `eternal_sentinel` | Known cheaters join frozen and can't hurt anyone, and everyone else votes to kick them or turn them into a frog. See [Known cheaters](#known-cheaters). |
 | `atlas_botskills` | Bots call out spies and sentries, react to taunts, pyros put out teammates, medics and engineers defend themselves. |
 | `atlas_behavior` | Changes bot behaviour from inside their own decision tree (needs the Actions extension). |
 | `atlas_perception` | Bots notice things more like people: a spy takes a moment to be seen after decloaking, exposed spies are remembered, snipers react with a delay. |
@@ -48,6 +49,18 @@ Useful options: `--hide-cosmetics`, `--admin-only`, `--steamid <id>` (repeat for
 refits, gibs and robot models inside the mod are skipped, since the server can only swap the
 player model per person. The first import creates `tf/custom/eternal_models`, and srcds only
 picks up new custom folders when it starts, so restart once after that.
+
+## Known cheaters
+
+Someone is a known cheater when they're on TF2 Sentinel with high or very high confidence, or when this server already caught them. They aren't banned. They join frozen, nothing they do deals damage, and the players get a vote: kick them, or turn them into a frog with BeFrog. If nobody votes, it's a frog. Medium confidence only gets a note in chat; low and unscored entries are ignored.
+
+Bans for cheating (StAC, or an admin ban whose reason says cheat, aimbot, hack and so on) don't turn into real bans. The player is kicked and remembered in `addons/sourcemod/data/eternal/cheaters.txt`, so they go through the vote every time they come back. Other bans work as usual.
+
+- `sm_cheater <player>` marks someone and starts the vote.
+- `sm_uncheater <steamid>` takes someone off the server's own list.
+- `sm_cheaters_reload` reads both lists again.
+
+The Sentinel list never goes in this repo. Point `SENTINEL_JSON` in `tools/deploy.env` at Sentinel's `docs/data/accounts.json` and every deploy exports it with `tools/sentinel-export.py` and copies it to the server. BeFrog and TF2 Utils (nosoop) have to be on the server; without BeFrog the frog just loses its weapons.
 
 ## Running it
 
@@ -80,6 +93,7 @@ Updating the game is `scripts/update-tf2.sh`. It also adds any new official MvM 
 
 - [SourceMod](https://www.sourcemod.net) and [Metamod:Source](https://www.metamodsource.net).
 - The Model Manager started as TF2 Equipment Manager by Damizean and Model Manager by FlaminSarge.
+- Frogs come from BeFrog by reBane, which needs [TF2 Utils](https://github.com/nosoop/SM-TFUtils) by nosoop.
 - Votes use [NativeVotes](https://github.com/sapphonie/sourcemod-nativevotes-updated), the anticheat is [StAC](https://github.com/sapphonie/StAC-tf2) and chat ads come from [Advertisements](https://github.com/ErikMinekus/sm-advertisements).
 - The bots run TF2 Bot Overhaul's configs, navs and its Give Bots plugins, which aren't in this repo.
 - The model importer reads and rewrites VPK and MDL files with [valve-parsers](https://github.com/cueki/valve-parsers), and the way it moves materials comes from [casual-pre-loader](https://github.com/cueki/casual-pre-loader).

@@ -12,3 +12,11 @@ rsync -rlt --delete --chmod=D750,F640 --rsync-path="sudo -n -u $GAME_USER rsync"
     --exclude .git --exclude build --exclude tools/.venv --exclude tools/deploy.env \
     ./ "$SERVER:$SERVER_ROOT/repo/"
 ssh "$SERVER" "sudo -n -u $GAME_USER bash $SERVER_ROOT/repo/scripts/install.sh"
+
+# TF2 Sentinel list for eternal_sentinel: exported here, copied straight to the server.
+if [[ -n ${SENTINEL_JSON:-} ]]; then
+    python3 -I tools/sentinel-export.py "$SENTINEL_JSON" build/sentinel.txt
+    ssh "$SERVER" "sudo -n -u $GAME_USER mkdir -p $GAME_DIR/tf/addons/sourcemod/data/eternal"
+    rsync -t --chmod=F640 --rsync-path="sudo -n -u $GAME_USER rsync" build/sentinel.txt \
+        "$SERVER:$GAME_DIR/tf/addons/sourcemod/data/eternal/sentinel.txt"
+fi
