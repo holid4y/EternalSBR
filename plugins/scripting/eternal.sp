@@ -1305,6 +1305,7 @@ public Action Cmd_Commands(int client, int args)
     menu.AddItem("sm_nominate", "Indicar um mapa para a próxima votação (!indicar)");
     menu.AddItem("info", "Próximo mapa e tempo restante (!proximomapa, !tempo)");
     menu.AddItem("sm_motd", "Boas-vindas e regras (!regras)");
+    menu.AddItem("sm_idade", "Sprays e placas +18: mudar sua resposta (!idade)");
     menu.AddItem("sm_launcher", "Baixar o launcher Eternal (!eternal)");
     menu.Display(client, 30);
     return Plugin_Handled;
