@@ -95,8 +95,11 @@ public Plugin myinfo =
     url         = "https://github.com/holid4y/EternalSBR"
 };
 
+bool g_bLateLoad;   // reloaded in the middle of a map
+
 public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
 {
+    g_bLateLoad = late;
     MarkNativeAsOptional("Eternal_IsPunished");
     return APLRes_Success;
 }
@@ -407,9 +410,19 @@ void SetMapcycle()
 
 public void OnConfigsExecuted()
 {
-    // server.cfg already ran; the mode cfg goes on top of it.
-    ServerCommand("exec eternal/mode_%s.cfg", g_sModeNames[g_CurrentMode]);
-    LogMessage("Mode: %s", g_sModeNames[g_CurrentMode]);
+    // server.cfg already ran; the mode cfg goes on top of it. Not again when this plugin is reloaded
+    // mid-map: the cfg loads and unloads plugins and flips sigsegv convars, and doing that on a live
+    // map left sigsegv's and DHooks' detours tangled, which crashed srcds at the next changelevel.
+    if (g_bLateLoad)
+    {
+        g_bLateLoad = false;
+        LogMessage("Mode: %s (reloaded mid-map, mode cfg left as it was)", g_sModeNames[g_CurrentMode]);
+    }
+    else
+    {
+        ServerCommand("exec eternal/mode_%s.cfg", g_sModeNames[g_CurrentMode]);
+        LogMessage("Mode: %s", g_sModeNames[g_CurrentMode]);
+    }
     static char s_sFixedMap[PLATFORM_MAX_PATH];   // once per map, never a reload loop
     char map[PLATFORM_MAX_PATH];
     GetCurrentMap(map, sizeof(map));
