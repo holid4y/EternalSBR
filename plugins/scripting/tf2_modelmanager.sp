@@ -2061,6 +2061,14 @@ void SetWearablesVisibility(int client, bool gameplayOnly, bool unhide)
                 continue;
             }
 
+            // An invisible cosmetic still hides body parts on the client (shoes take the feet off
+            // FemmeScout), so a model that takes no cosmetics loses them until the next resupply.
+            if (!unhide && !gameplayOnly)
+            {
+                TF2_RemoveWearable(client, ent);
+                continue;
+            }
+
             SetEntityRenderMode(ent, unhide ? RENDER_NORMAL : RENDER_TRANSCOLOR);
             SetEntityRenderColor(ent, 255, 255, 255, unhide ? 255 : 0);
         }

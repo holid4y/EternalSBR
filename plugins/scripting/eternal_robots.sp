@@ -25,8 +25,11 @@ ConVar g_cvChance;
 ConVar g_cvGiantUnusual;
 
 ArrayList g_Hats[10];         // defindexes per class
+ArrayList g_Misc[10];         // one-region cosmetics that aren't hats, per class
+ArrayList g_MiscRegion[10];   // their region
 ArrayList g_Unusuals;         // cosmetic unusual effect ids
 int g_HatRef[MAXPLAYERS + 1] = { INVALID_ENT_REFERENCE, ... };
+int g_MiscRef[MAXPLAYERS + 1][2];
 
 public Plugin myinfo =
 {
@@ -54,6 +57,10 @@ void LoadHats()
     {
         delete g_Hats[c];
         g_Hats[c] = new ArrayList();
+        delete g_Misc[c];
+        g_Misc[c] = new ArrayList();
+        delete g_MiscRegion[c];
+        g_MiscRegion[c] = new ArrayList(ByteCountToCells(32));
     }
     delete g_Unusuals;
     g_Unusuals = new ArrayList();
@@ -87,11 +94,13 @@ void LoadHats()
         {
             kv.GetString("s", slot, sizeof(slot));
             kv.GetString("r", regions, sizeof(regions));
-            // Exactly one region, "hat": nothing that replaces or hides the head.
-            if (!StrEqual(slot, "cosmetic") || !StrEqual(regions, "hat"))
+            // Exactly one region each, so two picks never fight over the same body part;
+            // robots only get "hat" (nothing that replaces or hides the head).
+            if (!StrEqual(slot, "cosmetic") || regions[0] == '\0' || StrContains(regions, " ") != -1 || StrContains(regions, ",") != -1)
             {
                 continue;
             }
+            bool isHat = StrEqual(regions, "hat");
             kv.GetSectionName(key, sizeof(key));
             kv.GetString("c", classes, sizeof(classes));
             FormatEx(padded, sizeof(padded), " %s ", classes);
@@ -99,16 +108,25 @@ void LoadHats()
             {
                 char needle[16];
                 FormatEx(needle, sizeof(needle), " %s ", g_sClassNames[c]);
-                if (StrContains(padded, needle) != -1 && g_Hats[c].Length < MAX_HATS)
+                if (StrContains(padded, needle) == -1)
+                {
+                    continue;
+                }
+                if (isHat && g_Hats[c].Length < MAX_HATS)
                 {
                     g_Hats[c].Push(StringToInt(key));
+                }
+                else if (!isHat && g_Misc[c].Length < MAX_HATS)
+                {
+                    g_Misc[c].Push(StringToInt(key));
+                    g_MiscRegion[c].PushString(regions);
                 }
             }
         }
         while (kv.GotoNextKey());
     }
     delete kv;
-    LogMessage("Robot hats: %d for scouts, %d for heavies, %d unusual effects", g_Hats[1].Length, g_Hats[6].Length, g_Unusuals.Length);
+    LogMessage("Robot hats: %d for scouts, %d for heavies, %d unusual effects; %d other scout cosmetics", g_Hats[1].Length, g_Hats[6].Length, g_Unusuals.Length, g_Misc[1].Length);
 }
 
 bool IsMvM()
@@ -129,6 +147,11 @@ public void Event_Spawn(Event event, const char[] name, bool dontBroadcast)
         // The mission hands out its own items right after spawning: look after that.
         CreateTimer(0.4, Timer_Dress, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
     }
+    else if (IsMvM() && TF2_GetClientTeam(client) == TFTeam_Red)
+    {
+        // RED bots in MvM: the cosmetics plugin stays off there (it would dress the robots too).
+        CreateTimer(0.5, Timer_DressRed, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
+    }
 }
 
 public void Event_Death(Event event, const char[] name, bool dontBroadcast)
@@ -147,6 +170,16 @@ public void OnClientDisconnect(int client)
 
 void RemoveHat(int client)
 {
+    for (int k = 0; k < 2; k++)
+    {
+        int w = EntRefToEntIndex(g_MiscRef[client][k]);
+        g_MiscRef[client][k] = INVALID_ENT_REFERENCE;
+        if (w > MaxClients && IsValidEntity(w))
+        {
+            if (IsClientInGame(client)) TF2_RemoveWearable(client, w);
+            else RemoveEntity(w);
+        }
+    }
     int hat = EntRefToEntIndex(g_HatRef[client]);
     g_HatRef[client] = INVALID_ENT_REFERENCE;
     if (hat > MaxClients && IsValidEntity(hat))
@@ -160,6 +193,64 @@ void RemoveHat(int client)
             RemoveEntity(hat);
         }
     }
+}
+
+int Wear(int client, int def)
+{
+    int w = CreateEntityByName("tf_wearable");
+    if (w == -1)
+    {
+        return -1;
+    }
+    SetEntProp(w, Prop_Send, "m_iItemDefinitionIndex", def);
+    SetEntProp(w, Prop_Send, "m_bInitialized", 1);
+    SetEntProp(w, Prop_Send, "m_iEntityQuality", 6);
+    SetEntProp(w, Prop_Send, "m_iEntityLevel", 1);
+    DispatchSpawn(w);
+    SetEntProp(w, Prop_Send, "m_bValidatedAttachedEntity", 1);
+    TF2Util_EquipPlayerWearable(client, w);
+    TF2Util_SetWearableAlwaysValid(w, true);
+    return w;
+}
+
+// A RED bot gets a hat and up to two other cosmetics, each on its own body part.
+public Action Timer_DressRed(Handle timer, int userid)
+{
+    int client = GetClientOfUserId(userid);
+    if (client == 0 || !IsPlayerAlive(client) || TF2_GetClientTeam(client) != TFTeam_Red)
+    {
+        return Plugin_Stop;
+    }
+    int cls = view_as<int>(TF2_GetPlayerClass(client));
+    if (cls < 1 || cls > 9 || g_Hats[cls] == null || TF2Util_GetPlayerWearableCount(client) > 0)
+    {
+        return Plugin_Stop;
+    }
+    if (g_Hats[cls].Length > 0)
+    {
+        int hat = Wear(client, g_Hats[cls].Get(GetRandomInt(0, g_Hats[cls].Length - 1)));
+        if (hat != -1) g_HatRef[client] = EntIndexToEntRef(hat);
+    }
+    char first[32], region[32];
+    int n = GetRandomInt(1, 2);
+    for (int k = 0, tries = 0; k < n && tries < 8 && g_Misc[cls].Length > 0; tries++)
+    {
+        int i = GetRandomInt(0, g_Misc[cls].Length - 1);
+        g_MiscRegion[cls].GetString(i, region, sizeof(region));
+        if (k > 0 && StrEqual(region, first))
+        {
+            continue;
+        }
+        int w = Wear(client, g_Misc[cls].Get(i));
+        if (w == -1)
+        {
+            break;
+        }
+        g_MiscRef[client][k] = EntIndexToEntRef(w);
+        strcopy(first, sizeof(first), region);
+        k++;
+    }
+    return Plugin_Stop;
 }
 
 public Action Timer_Dress(Handle timer, int userid)
@@ -193,19 +284,11 @@ public Action Timer_Dress(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    int hat = CreateEntityByName("tf_wearable");
+    int hat = Wear(client, g_Hats[cls].Get(GetRandomInt(0, g_Hats[cls].Length - 1)));
     if (hat == -1)
     {
         return Plugin_Stop;
     }
-    SetEntProp(hat, Prop_Send, "m_iItemDefinitionIndex", g_Hats[cls].Get(GetRandomInt(0, g_Hats[cls].Length - 1)));
-    SetEntProp(hat, Prop_Send, "m_bInitialized", 1);
-    SetEntProp(hat, Prop_Send, "m_iEntityQuality", 6);
-    SetEntProp(hat, Prop_Send, "m_iEntityLevel", 1);
-    DispatchSpawn(hat);
-    SetEntProp(hat, Prop_Send, "m_bValidatedAttachedEntity", 1);
-    TF2Util_EquipPlayerWearable(client, hat);
-    TF2Util_SetWearableAlwaysValid(hat, true);
     g_HatRef[client] = EntIndexToEntRef(hat);
 
     bool giant = GetEntProp(client, Prop_Send, "m_bIsMiniBoss") != 0;

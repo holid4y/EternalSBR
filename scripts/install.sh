@@ -41,6 +41,8 @@ done
 for old in atlas_commands atlas_mapvote atlas_botstart birbtf; do
     [[ -f $SM/plugins/$old.smx ]] && mv "$SM/plugins/$old.smx" "$SM/plugins/disabled/$old.smx"
 done
+# Replaced by eternal_mvmred.smx: its target sat inside the robots' spawn, so RED bots stood still.
+[[ -f "$SM/plugins/Bot Overhaul/mvm_tf_bot_ai.smx" ]] && mv "$SM/plugins/Bot Overhaul/mvm_tf_bot_ai.smx" "$SM/plugins/disabled/mvm_tf_bot_ai.smx"
 cp "$REPO"/plugins/gamedata/*.txt "$SM/gamedata/"
 mkdir -p "$TF/scripts/vscripts/atlas"
 cp "$REPO"/plugins/vscripts/*.nut "$TF/scripts/vscripts/atlas/"

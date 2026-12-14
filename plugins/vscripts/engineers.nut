@@ -99,8 +99,11 @@ function AtlasEngi::Init()
 	foreach (cls in ["func_nobuild", "func_respawnroom", "trigger_capture_area"]) {
 		local pad = cls == "func_respawnroom" ? 64.0 : 24.0;
 		for (local e = null; e = Entities.FindByClassname(e, cls);) {
+			if (cls == "func_nobuild" && NetProps.GetPropBool(e, "m_bAllowSentry")) continue;
 			local o = e.GetOrigin();
-			noBuild.append([o + e.GetBoundingMins() - Vector(pad, pad, pad), o + e.GetBoundingMaxs() + Vector(pad, pad, pad)]);
+			// a func_nobuild can be several brushes far apart, so its box alone says too much
+			noBuild.append([o + e.GetBoundingMins() - Vector(pad, pad, pad), o + e.GetBoundingMaxs() + Vector(pad, pad, pad),
+				cls == "func_nobuild" ? e : null]);
 		}
 	}
 
@@ -320,8 +323,22 @@ function AtlasEngi::Middle()
 function AtlasEngi::InNoBuild(p)
 {
 	foreach (b in noBuild)
-		if (p.x >= b[0].x && p.x <= b[1].x && p.y >= b[0].y && p.y <= b[1].y && p.z >= b[0].z && p.z <= b[1].z) return true;
+		if (p.x >= b[0].x && p.x <= b[1].x && p.y >= b[0].y && p.y <= b[1].y && p.z >= b[0].z && p.z <= b[1].z)
+			if (b[2] == null || !b[2].IsValid() || InBrush(b[2], p + Vector(0, 0, 24))) return true;
 	return false;
+}
+
+// Triggers don't stop traces: for one trace the brush is made solid, then put back as it was.
+function AtlasEngi::InBrush(e, p)
+{
+	local flags = NetProps.GetPropInt(e, "m_Collision.m_usSolidFlags"), solid = e.GetSolid();
+	e.SetSolid(1);                           // SOLID_BSP
+	e.SetSolidFlags(flags & ~(4 | 8));       // without FSOLID_NOT_SOLID and FSOLID_TRIGGER
+	local t = { start = p, end = p + Vector(0, 0, 1), mask = -1 };
+	TraceLineEx(t);
+	e.SetSolid(solid);
+	e.SetSolidFlags(flags);
+	return ("startsolid" in t && t.startsolid) || ("enthit" in t && t.enthit == e);
 }
 
 // Points a sentry should see: the floor of the capture zone (or the objective's own area).
@@ -404,6 +421,9 @@ function AtlasEngi::ScoreJob(team, obj)
 	yield;
 	local ranked = [];
 	local why = { nodist = 0, attr = 0, range = 0, side = 0, flat = 0, hull = 0, sight = 0 };
+	// a second, looser pass when nothing passes (an MvM hatch right next to RED's spawn): sloped
+	// ground and spots a bit further towards the enemy are fine there
+	for (local loose = 0; loose < 2 && ranked.len() == 0 && (loose == 0 || !attack); loose++)
 	foreach (id in cands) {
 		if (ops >= SLICE) { ops = 0; yield; }
 		local a = byId[id];
@@ -415,8 +435,8 @@ function AtlasEngi::ScoreJob(team, obj)
 		if (d < minD || d > RANGE) { why.range++; continue; }
 		// side > 0: nearer the enemy spawn (relative to our own) than the objective is
 		local side = (dT[id] - dE[id]) - (dTo - dEo);
-		if (side > maxSide || dT[id] > dTo + 800.0) { why.side++; continue; }
-		if (!a.IsFlat() || InNoBuild(c)) { why.flat++; continue; }
+		if (side > maxSide + loose * 900.0 || dT[id] > dTo + 800.0 + loose * 800.0) { why.side++; continue; }
+		if ((!loose && !a.IsFlat()) || InNoBuild(c)) { why.flat++; continue; }
 
 		stats.traces++;
 		ops += 2;
@@ -560,11 +580,22 @@ function AtlasEngi::Apply(p, rec, team)
 	if (here != null && p.GetHomeArea() != here) p.SetHomeArea(here);
 }
 
+// RED's best spot for the objective in play, for SourceMod: in MvM the other RED bots hold there
+// until the robots leave their spawn (eternal_mvmred).
+function AtlasEngi::MarkDefence(pos)
+{
+	local m = Entities.FindByName(null, "atlas_defend_red");
+	if (m == null) SpawnEntityFromTable("info_target", { targetname = "atlas_defend_red", origin = pos });
+	else if ((m.GetOrigin() - pos).Length() > 1.0) m.SetAbsOrigin(pos);
+}
+
 function AtlasEngi::Assign()
 {
 	foreach (team in [RED, BLU]) {
 		local objs = objectives[team];
 		if (objs.len() == 0) continue;
+		if (team == RED && objs[0].key in spots && spots[objs[0].key].len() > 0)
+			MarkDefence(spots[objs[0].key][0].pos);
 		local engs = Engineers(team);
 		local taken = [];
 		// engineers already placed for a still-valid objective keep their spot

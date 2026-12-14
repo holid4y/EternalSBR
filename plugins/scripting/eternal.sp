@@ -158,8 +158,8 @@ public void OnPluginStart()
 
     RegConsoleCmd("sm_mode", Cmd_Mode, "Abre uma votação para trocar entre vanilla e MvM.");
     RegConsoleCmd("sm_modo", Cmd_Mode, "Abre uma votação para trocar entre vanilla e MvM.");
-    RegAdminCmd("sm_imortal", Cmd_God, ADMFLAG_CHEATS, "sm_imortal [alvo]: imortal, munição infinita e crit, liga ou desliga.");
-    RegAdminCmd("sm_god", Cmd_God, ADMFLAG_CHEATS, "sm_god [alvo]: imortal, munição infinita e crit, liga ou desliga.");
+    RegAdminCmd("sm_imortal", Cmd_God, ADMFLAG_CHEATS, "sm_imortal [alvo]: imortal, munição infinita, crit e dinheiro infinito no MvM, liga ou desliga.");
+    RegAdminCmd("sm_god", Cmd_God, ADMFLAG_CHEATS, "sm_god [alvo]: imortal, munição infinita, crit e dinheiro infinito no MvM, liga ou desliga.");
     RegAdminCmd("sm_setmode", Cmd_SetMode, ADMFLAG_CHANGEMAP, "sm_setmode <vanilla|mvm|vsh> [mapa]: troca de modo na hora.");
     RegConsoleCmd("sm_commands", Cmd_Commands, "Mostra o que dá para fazer no servidor.");
     RegConsoleCmd("sm_comandos", Cmd_Commands, "Mostra o que dá para fazer no servidor.");
@@ -482,7 +482,7 @@ public Action Timer_MvMBots(Handle timer)
         return Plugin_Continue;
     }
 
-    int people = 0, redPeople = 0, redBots = 0, kickable = 0;
+    int people = 0, redPeople = 0, redBots = 0, kickable = 0, spare = 0;
     for (int i = 1; i <= MaxClients; i++)
     {
         if (!IsClientInGame(i) || IsClientSourceTV(i) || IsClientReplay(i))
@@ -500,6 +500,11 @@ public Action Timer_MvMBots(Handle timer)
                 if (kickable == 0 || !IsPlayerAlive(i))
                 {
                     kickable = i;
+                }
+                // A dead bot whose class the team already has enough of makes room for one it needs.
+                if (spare == 0 && !IsPlayerAlive(i) && RedClassCount(TF2_GetPlayerClass(i)) > MvMClassCap(TF2_GetPlayerClass(i)))
+                {
+                    spare = i;
                 }
             }
         }
@@ -533,7 +538,14 @@ public Action Timer_MvMBots(Handle timer)
 
     if (redBots < want)
     {
-        ServerCommand("tf_bot_add 1 red");
+        char cls[16];
+        MvMNeededClass(cls, sizeof(cls));
+        ServerCommand("tf_bot_add 1 %s red", cls);
+        g_fBotsSettleUntil = GetGameTime() + 6.0;
+    }
+    else if (spare != 0 && redBots <= want)
+    {
+        KickClient(spare, "Trocando de classe");
         g_fBotsSettleUntil = GetGameTime() + 6.0;
     }
     else if (redBots > want && kickable != 0)
@@ -542,6 +554,51 @@ public Action Timer_MvMBots(Handle timer)
         g_fBotsSettleUntil = GetGameTime() + 6.0;
     }
     return Plugin_Continue;
+}
+
+// RED in MvM: one of each role first, at most one medic, engineer and sniper, no spy.
+static const char g_sMvMClassName[][] = { "", "scout", "sniper", "soldier", "demoman", "medic", "heavyweapons", "pyro", "spy", "engineer" };
+static const TFClassType g_MvMOrder[] = { TFClass_Soldier, TFClass_Heavy, TFClass_Engineer, TFClass_Medic, TFClass_DemoMan, TFClass_Pyro, TFClass_Scout, TFClass_Sniper };
+
+int MvMClassCap(TFClassType cls)
+{
+    switch (cls)
+    {
+        case TFClass_Medic, TFClass_Engineer, TFClass_Sniper, TFClass_Scout: return 1;
+        case TFClass_Spy: return 0;
+    }
+    return 2;
+}
+
+int RedClassCount(TFClassType cls)
+{
+    int n = 0;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && GetClientTeam(i) == 2 && TF2_GetPlayerClass(i) == cls)
+        {
+            n++;
+        }
+    }
+    return n;
+}
+
+void MvMNeededClass(char[] name, int len)
+{
+    for (int pass = 1; pass <= 2; pass++)
+    {
+        for (int k = 0; k < sizeof(g_MvMOrder); k++)
+        {
+            TFClassType cls = g_MvMOrder[k];
+            int n = RedClassCount(cls);
+            if (pass == 1 ? n == 0 : n < MvMClassCap(cls))
+            {
+                strcopy(name, len, g_sMvMClassName[cls]);
+                return;
+            }
+        }
+    }
+    strcopy(name, len, "soldier");
 }
 
 // TF2 only starts filling the bot quota after someone joins. One bot gets it going,
@@ -1375,7 +1432,7 @@ public Action Cmd_God(int client, int args)
         int target = targets[i];
         g_bGod[target] = !g_bGod[target];
         ApplyGod(target);
-        MC_ReplyToCommand(client, TAG ... "%N: imortal, munição infinita e crit %s.", target, g_bGod[target] ? "{green}ligado" : "{red}desligado");
+        MC_ReplyToCommand(client, TAG ... "%N: imortal, munição infinita, crit e (no MvM) dinheiro infinito %s.", target, g_bGod[target] ? "{green}ligado" : "{red}desligado");
     }
     return Plugin_Handled;
 }
@@ -1426,6 +1483,10 @@ public void OnPlayerRunCmdPost(int client, int buttons)
         }
     }
     SetEntProp(client, Prop_Send, "m_iAmmo", 200, _, 3);   // engineer metal
+    if (g_CurrentMode == Mode_MvM && GetEntProp(client, Prop_Send, "m_nCurrency") < 30000)
+    {
+        SetEntProp(client, Prop_Send, "m_nCurrency", 30000);   // endless money for upgrades
+    }
     if (TF2_GetPlayerClass(client) == TFClass_Spy)
     {
         SetEntPropFloat(client, Prop_Send, "m_flCloakMeter", 100.0);

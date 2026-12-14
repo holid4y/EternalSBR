@@ -3,6 +3,7 @@
 #include <tf2>
 #include <tf2_stocks>
 #include <tf_econ_data>
+#include <tf2utils>
 
 public Plugin myinfo = {
 	name = "Eternal Bot Sense",
@@ -18,9 +19,10 @@ public Plugin myinfo = {
 
 Handle g_GetVision, g_AddKnown, g_Forget;
 ConVar g_Range;
+ConVar g_RangeAll;
 
-enum SenseMode { Sense_None, Sense_VSH, Sense_MvM };
-SenseMode g_Mode = Sense_None;
+enum SenseMode { Sense_All, Sense_VSH, Sense_MvM };
+SenseMode g_Mode = Sense_All;
 
 public void OnPluginStart()
 {
@@ -46,7 +48,8 @@ public void OnPluginStart()
 	if (g_GetVision == null || g_AddKnown == null || g_Forget == null)
 		SetFailState("could not set up the bot vision calls");
 
-	g_Range = CreateConVar("eternal_botsense_mvm_range", "2500", "MvM: RED bots know about robots closer than this.", _, true, 0.0);
+	g_Range = CreateConVar("eternal_botsense_mvm_range", "4000", "MvM: RED bots know about robots out of their spawn closer than this.", _, true, 0.0);
+	g_RangeAll = CreateConVar("eternal_botsense_range", "3000", "Other modes: bots know about enemies closer than this (0 = off).", _, true, 0.0);
 	CreateTimer(2.0, Timer_Sense, _, TIMER_REPEAT);
 	CreateTimer(1.0, Timer_Hands, _, TIMER_REPEAT);
 	HookEvent("post_inventory_application", Event_Inventory);
@@ -63,7 +66,7 @@ public void OnMapStart()
 	else if (StrContains(name, "mvm_", false) == 0)
 		g_Mode = Sense_MvM;
 	else
-		g_Mode = Sense_None;
+		g_Mode = Sense_All;
 }
 
 // Forget and add again so the last known position is where the enemy is now.
@@ -75,29 +78,44 @@ void Tell(int bot, int target)
 	SDKCall(g_AddKnown, vision, target);
 }
 
-bool IsTarget(int client)
+// An enemy the bot could plausibly have noticed: not a disguised or cloaked spy, not hiding in
+// its own spawn room (the bot would only get stuck at the door).
+bool IsTarget(int client, int team)
 {
-	return IsClientInGame(client) && IsPlayerAlive(client) && GetClientTeam(client) == view_as<int>(TFTeam_Blue)
-		&& !(GetEntityFlags(client) & FL_NOTARGET);
+	if (!IsClientInGame(client) || !IsPlayerAlive(client) || GetClientTeam(client) != team || (GetEntityFlags(client) & FL_NOTARGET))
+		return false;
+	if (TF2_IsPlayerInCondition(client, TFCond_Disguised) || TF2_IsPlayerInCondition(client, TFCond_Cloaked))
+		return false;
+	float pos[3];
+	GetClientAbsOrigin(client, pos);
+	return !TF2Util_IsPointInRespawnRoom(pos, client, true);
 }
 
 public Action Timer_Sense(Handle timer)
 {
-	if (g_Mode == Sense_None || GameRules_GetRoundState() != RoundState_RoundRunning)
+	RoundState state = GameRules_GetRoundState();
+	if (state != RoundState_RoundRunning && state != RoundState_Stalemate)
 		return Plugin_Continue;
 
-	float range = g_Range.FloatValue;
+	// VSH: the boss is known everywhere; MvM: robots near RED; elsewhere: enemies near either team
+	float range = g_Mode == Sense_MvM ? g_Range.FloatValue : g_Mode == Sense_All ? g_RangeAll.FloatValue : 0.0;
+	if (g_Mode == Sense_All && range <= 0.0)
+		return Plugin_Continue;
 	float pos[3], other[3];
 	for (int bot = 1; bot <= MaxClients; bot++)
 	{
-		if (!IsClientInGame(bot) || !IsFakeClient(bot) || !IsPlayerAlive(bot) || GetClientTeam(bot) != view_as<int>(TFTeam_Red))
+		if (!IsClientInGame(bot) || !IsFakeClient(bot) || !IsPlayerAlive(bot))
 			continue;
+		int team = GetClientTeam(bot);
+		if (team < 2 || (g_Mode != Sense_All && team != view_as<int>(TFTeam_Red)))
+			continue;
+		int enemy = team == 2 ? 3 : 2;
 		GetClientAbsOrigin(bot, pos);
 		for (int t = 1; t <= MaxClients; t++)
 		{
-			if (!IsTarget(t))
+			if (!IsTarget(t, enemy))
 				continue;
-			if (g_Mode == Sense_MvM)
+			if (range > 0.0)
 			{
 				GetClientAbsOrigin(t, other);
 				if (GetVectorDistance(pos, other) > range)
@@ -157,12 +175,12 @@ public Action Timer_CheckWeapons(Handle timer, int userid)
 		int def = GetEntProp(w, Prop_Send, "m_iItemDefinitionIndex");
 		if (!TF2Econ_IsValidItemDefinition(def))
 			continue;
-		char have[64], want[64];
-		GetEntityClassname(w, have, sizeof(have));
-		TF2Econ_GetItemClassName(def, want, sizeof(want));
-		TF2Econ_TranslateWeaponEntForClass(want, sizeof(want), cls);
-		if (TF2Econ_GetItemLoadoutSlot(def, cls) != -1 && StrEqual(have, want))
+		// the entity class can differ from the item's (a scout pistol skin is tf_weapon_pistol) and
+		// still work: only an item the class has no slot for is wrong
+		if (TF2Econ_GetItemLoadoutSlot(def, cls) != -1)
 			continue;
+		char have[64];
+		GetEntityClassname(w, have, sizeof(have));
 		LogMessage("%N (%d) had weapon %d (%s) that isn't for its class, removed", bot, cls, def, have);
 		RemovePlayerItem(bot, w);
 		RemoveEntity(w);
