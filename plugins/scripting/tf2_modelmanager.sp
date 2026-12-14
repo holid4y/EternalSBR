@@ -1946,7 +1946,8 @@ int CalculateBodyGroups(int client)
     ModelItem item;
     g_Items.GetArray(itemIndex, item);
     int itemGroups = item.bodygroupFlags;
-    if (itemGroups == 0)
+    bool hideHats = view_as<bool>(item.flags & FLAG_HIDE_HATS);
+    if (itemGroups == 0 && !hideHats)
     {
         return bodyGroups;
     }
@@ -1957,7 +1958,17 @@ int CalculateBodyGroups(int client)
     for (int i = 0; i < len; i++)
     {
         g_BodygroupTable.GetArray(i, def);
-        if (def.playerClass == playerClass && (itemGroups & def.flagBit))
+        if (def.playerClass != playerClass)
+        {
+            continue;
+        }
+        // Cosmetics hide parts of the body (shoes hide the feet). Ours are taken off, so
+        // what they hid comes back, or the model is left without feet.
+        if (hideHats && StrContains(def.token, "HIDE_") == 0)
+        {
+            bodyGroups &= ~def.gameBit;
+        }
+        if (itemGroups & def.flagBit)
         {
             bodyGroups |= def.gameBit;
         }
@@ -2093,8 +2104,8 @@ void StringToLower(char[] buffer)
     }
 }
 
-// The VSH boss (BLU on arena maps) and the Zombie Infection zombies (BLU on zi_ maps) wear what
-// their mode gives them; nothing of ours goes on top.
+// The VSH boss (BLU on arena maps), the Zombie Infection zombies (BLU on zi_ maps) and the MvM
+// robot players wear what their mode gives them; nothing of ours goes on top.
 bool IsModeBlu(int client)
 {
     if (GetClientTeam(client) != 3)
@@ -2102,6 +2113,11 @@ bool IsModeBlu(int client)
         return false;
     }
     if (FindEntityByClassname(-1, "tf_logic_arena") != -1)
+    {
+        return true;
+    }
+    // MvM: people on BLU are robots (eternal_mvmrobots)
+    if (GameRules_GetProp("m_bPlayingMannVsMachine"))
     {
         return true;
     }

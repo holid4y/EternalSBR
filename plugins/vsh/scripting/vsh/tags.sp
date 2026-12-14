@@ -74,7 +74,8 @@ void Tags_OnThink(int iClient)
 		{
 			float flNextAirblast = GetEntPropFloat(iPrimary, Prop_Send, "m_flNextSecondaryAttack");
 			float flCooldownEnd = g_flTagsAirblastLastUsed[iClient] + g_flTagsAirblastCooldown[iClient];
-			if (flCooldownEnd < GetGameTime())
+			// only flamethrowers have a weapon state (the Soda Popper and friends don't)
+			if (flCooldownEnd < GetGameTime() && HasEntProp(iPrimary, Prop_Send, "m_iWeaponState"))
 			{
 				FlamethrowerState nState = view_as<FlamethrowerState>(GetEntProp(iPrimary, Prop_Send, "m_iWeaponState"));
 				if (nState == FlamethrowerState_Airblast && g_flTagsAirblastNextSeen[iClient] >= 0.0

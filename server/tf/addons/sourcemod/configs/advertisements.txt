@@ -70,10 +70,10 @@
     }
     "18"
     {
-        "chat"      "{gold}[RedeEternalBR] {default}Status ao vivo, modos e comandos no site: {skyblue}web.eternalsbr.playit.plus{default}"
+        "chat"      "{gold}[RedeEternalBR] {default}Status ao vivo, modos e comandos no site: {skyblue}www.redeeternal.com.br{default}"
     }
     "19"
     {
-        "chat"      "{gold}[RedeEternalBR] {default}Chama a galera: {skyblue}connect jogar.eternalsbr.playit.plus:5358{default}"
+        "chat"      "{gold}[RedeEternalBR] {default}Chama a galera: {skyblue}connect jogar.redeeternal.com.br:5358{default}"
     }
 }

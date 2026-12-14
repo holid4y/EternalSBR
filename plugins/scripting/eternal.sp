@@ -136,7 +136,7 @@ public void OnPluginStart()
     LoadMedievalMaps();
     g_cvVoteTime            = CreateConVar("eternal_mode_vote_time", "20", "How long the mode vote stays open, in seconds.", _, true, 10.0, true, 60.0);
     g_cvVoteCooldown        = CreateConVar("eternal_mode_vote_cooldown", "300", "Seconds between two mode votes.", _, true, 0.0);
-    g_cvLauncherUrl         = CreateConVar("eternal_launcher_url", "https://web.eternalsbr.playit.plus/launcher/", "Page !launcher opens.");
+    g_cvLauncherUrl         = CreateConVar("eternal_launcher_url", "https://www.redeeternal.com.br/launcher/", "Page !launcher opens.");
     g_cvStartCountdown      = CreateConVar("eternal_start_countdown", "15", "Segundos de contagem na tela quando metade do RED está pronta, antes da contagem do próprio jogo.", _, true, 0.0, true, 60.0);
     g_hHud = CreateHudSynchronizer();
     HookEvent("player_hurt", Event_PlayerHurt);
@@ -1141,6 +1141,7 @@ public Action Cmd_Commands(int client, int args)
     if (g_CurrentMode == Mode_MvM)
     {
         menu.AddItem("sm_start", "Ficar pronto (F4 ou !iniciar)");
+        menu.AddItem("sm_robo", "Jogar como robô no BLU (!robo)");
     }
     if (g_CurrentMode == Mode_VSH)
     {
