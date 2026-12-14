@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes the server's current state to the FastDL folder and to R2, for the site.
+"""Writes the server's current state to the FastDL folder and to R2, for the site, and puts
+it in the name of a locked voice channel on Discord.
 
 It is a script, not JSON, because the site loads it from another domain: a <script> tag
 doesn't need CORS on the bucket. Runs every minute from eternal-status.timer.
@@ -10,10 +11,12 @@ import socket
 import struct
 import subprocess
 import time
+import urllib.request
 
 FASTDL = "/srv/tf2/fastdl"
 PUBLIC = "/run/eternal-status"            # nginx serves the site's copy from here
 ADDRESS_FILE = "/srv/tf2/public-address"   # what players type after connect, one line
+DISCORD_LAST = os.path.join(PUBLIC, "discord-name")
 QUERY = b"\xff\xff\xff\xffTSource Engine Query\x00"
 
 
@@ -38,6 +41,44 @@ def query(host="127.0.0.1", port=27015):
     name, map_, _folder, _game = string(), string(), string(), string()
     _appid, players, maxplayers, bots = struct.unpack_from("<hBBB", data, pos)
     return {"name": name, "map": map_, "humans": players - bots, "bots": bots, "max": maxplayers}
+
+
+def discord(state):
+    """Discord allows two renames per channel every ten minutes: rename only on a change,
+    and not more than once every five minutes. Token and channel come from discord.env."""
+    token, channel = os.environ.get("DISCORD_TOKEN"), os.environ.get("DISCORD_STATUS_CHANNEL")
+    if not token or not channel:
+        return
+    down_since = os.path.join(PUBLIC, "offline-since")
+    if state["online"]:
+        if os.path.exists(down_since):
+            os.remove(down_since)
+        name = f"🟢 {state['humans']}/{state['max']} · {state['mode'] or 'TF2'}"
+    else:
+        # a restart takes about a minute: don't spend one of the two renames on it
+        if not os.path.exists(down_since):
+            open(down_since, "w").close()
+        if time.time() - os.path.getmtime(down_since) < 180:
+            return
+        name = "🔴 Offline"
+    try:
+        with open(DISCORD_LAST) as f:
+            last = f.read()
+        if last == name or time.time() - os.path.getmtime(DISCORD_LAST) < 300:
+            return
+    except OSError:
+        pass
+    request = urllib.request.Request(
+        f"https://discord.com/api/v10/channels/{channel}", method="PATCH",
+        data=json.dumps({"name": name[:100]}).encode(),
+        headers={"Authorization": f"Bot {token}", "Content-Type": "application/json",
+                 "User-Agent": "DiscordBot (https://github.com/holid4y/EternalSBR, 1)"})
+    try:
+        urllib.request.urlopen(request, timeout=10).close()
+    except OSError:   # rate limited or Discord down: the next minute tries again
+        return
+    with open(DISCORD_LAST, "w") as f:
+        f.write(name)
 
 
 def main():
@@ -65,6 +106,7 @@ def main():
         os.replace(path + ".tmp", path)
     subprocess.run(["/srv/tf2/scripts/fastdl-r2.sh", "--only", "status.js"], check=False,
                    stdout=subprocess.DEVNULL)
+    discord(state)
 
 
 if __name__ == "__main__":

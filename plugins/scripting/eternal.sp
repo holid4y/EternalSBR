@@ -62,6 +62,7 @@ float g_fLastVshRestart = -9999.0;
 float g_vBotPos[MAXPLAYERS + 1][3];       // VSH: where each RED player was at the last check
 float g_fBotStillSince[MAXPLAYERS + 1];
 bool g_bBotPosValid[MAXPLAYERS + 1];
+bool g_bGod[MAXPLAYERS + 1];   // !imortal (no damage, endless ammo), kept across deaths until turned off
 static const char g_sAliases[][][] = {
     { "sm_mudarmapa",   "sm_rtv" },
     { "sm_trocarmapa",  "sm_rtv" },
@@ -135,7 +136,7 @@ public void OnPluginStart()
     LoadMedievalMaps();
     g_cvVoteTime            = CreateConVar("eternal_mode_vote_time", "20", "How long the mode vote stays open, in seconds.", _, true, 10.0, true, 60.0);
     g_cvVoteCooldown        = CreateConVar("eternal_mode_vote_cooldown", "300", "Seconds between two mode votes.", _, true, 0.0);
-    g_cvLauncherUrl         = CreateConVar("eternal_launcher_url", "https://holid4y.github.io/EternalTF2Launcher/", "Page !launcher opens.");
+    g_cvLauncherUrl         = CreateConVar("eternal_launcher_url", "https://web.eternalsbr.playit.plus/launcher/", "Page !launcher opens.");
     g_cvStartCountdown      = CreateConVar("eternal_start_countdown", "15", "Segundos de contagem na tela quando metade do RED está pronta, antes da contagem do próprio jogo.", _, true, 0.0, true, 60.0);
     g_hHud = CreateHudSynchronizer();
     HookEvent("player_hurt", Event_PlayerHurt);
@@ -154,6 +155,8 @@ public void OnPluginStart()
 
     RegConsoleCmd("sm_mode", Cmd_Mode, "Abre uma votação para trocar entre vanilla e MvM.");
     RegConsoleCmd("sm_modo", Cmd_Mode, "Abre uma votação para trocar entre vanilla e MvM.");
+    RegAdminCmd("sm_imortal", Cmd_God, ADMFLAG_CHEATS, "sm_imortal [alvo]: imortal, munição infinita e crit, liga ou desliga.");
+    RegAdminCmd("sm_god", Cmd_God, ADMFLAG_CHEATS, "sm_god [alvo]: imortal, munição infinita e crit, liga ou desliga.");
     RegAdminCmd("sm_setmode", Cmd_SetMode, ADMFLAG_CHANGEMAP, "sm_setmode <vanilla|mvm|vsh> [mapa]: troca de modo na hora.");
     RegConsoleCmd("sm_commands", Cmd_Commands, "Mostra o que dá para fazer no servidor.");
     RegConsoleCmd("sm_comandos", Cmd_Commands, "Mostra o que dá para fazer no servidor.");
@@ -1255,6 +1258,107 @@ public void Frame_CheckHead(int userid)
 public void OnClientDisconnect(int client)
 {
     g_iHeadsBefore[client] = -1;
+    g_bGod[client] = false;
+}
+
+// !imortal: takes hits (knockback, effects) but no damage, never runs out of ammo and always crits. Spawning resets m_takedamage,
+// so Event_PlayerSpawn puts it back while it's on.
+public Action Cmd_God(int client, int args)
+{
+    int targets[MAXPLAYERS];
+    char targetName[MAX_TARGET_LENGTH];
+    bool tnIsMl;
+    int count;
+    if (args > 0)
+    {
+        char pattern[64];
+        GetCmdArg(1, pattern, sizeof(pattern));
+        count = ProcessTargetString(pattern, client, targets, sizeof(targets), COMMAND_FILTER_CONNECTED, targetName, sizeof(targetName), tnIsMl);
+        if (count <= 0)
+        {
+            ReplyToTargetError(client, count);
+            return Plugin_Handled;
+        }
+    }
+    else if (client == 0)
+    {
+        ReplyToCommand(client, "sm_imortal <alvo>");
+        return Plugin_Handled;
+    }
+    else
+    {
+        targets[0] = client;
+        count = 1;
+    }
+    for (int i = 0; i < count; i++)
+    {
+        int target = targets[i];
+        g_bGod[target] = !g_bGod[target];
+        ApplyGod(target);
+        MC_ReplyToCommand(client, TAG ... "%N: imortal, munição infinita e crit %s.", target, g_bGod[target] ? "{green}ligado" : "{red}desligado");
+    }
+    return Plugin_Handled;
+}
+
+void ApplyGod(int client)
+{
+    if (IsClientInGame(client) && IsPlayerAlive(client))
+    {
+        SetEntProp(client, Prop_Data, "m_takedamage", g_bGod[client] ? 1 : 2);   // 1 = events only, 2 = normal
+        if (!g_bGod[client])
+        {
+            TF2_RemoveCondition(client, TFCond_CritCanteen);
+        }
+    }
+}
+
+// Topped up every tick: a full clip never starts a reload.
+public void OnPlayerRunCmdPost(int client, int buttons)
+{
+    if (!g_bGod[client] || !IsPlayerAlive(client))
+    {
+        return;
+    }
+    if (!TF2_IsPlayerInCondition(client, TFCond_CritCanteen))
+    {
+        TF2_AddCondition(client, TFCond_CritCanteen, TFCondDuration_Infinite);
+    }
+    for (int slot = 0; slot < 3; slot++)
+    {
+        int weapon = GetPlayerWeaponSlot(client, slot);
+        if (weapon == -1)
+        {
+            continue;
+        }
+        int clip = TF2Util_GetWeaponMaxClip(weapon);
+        if (clip > 0 && GetEntProp(weapon, Prop_Send, "m_iClip1") < clip)
+        {
+            SetEntProp(weapon, Prop_Send, "m_iClip1", clip);
+        }
+        int type = GetEntProp(weapon, Prop_Send, "m_iPrimaryAmmoType");
+        if (type > 0)
+        {
+            SetEntProp(client, Prop_Send, "m_iAmmo", TF2Util_GetPlayerMaxAmmo(client, type), _, type);
+        }
+        if (HasEntProp(weapon, Prop_Send, "m_flEnergy"))
+        {
+            SetEntPropFloat(weapon, Prop_Send, "m_flEnergy", 20.0);   // Cow Mangler, Righteous Bison, Pomson
+        }
+    }
+    SetEntProp(client, Prop_Send, "m_iAmmo", 200, _, 3);   // engineer metal
+    if (TF2_GetPlayerClass(client) == TFClass_Spy)
+    {
+        SetEntPropFloat(client, Prop_Send, "m_flCloakMeter", 100.0);
+    }
+}
+
+void Frame_ApplyGod(int userid)
+{
+    int client = GetClientOfUserId(userid);
+    if (client && g_bGod[client])
+    {
+        ApplyGod(client);
+    }
 }
 
 // !scramble: vanilla only. MvM has one human team and VSH picks the boss itself.
@@ -1425,6 +1529,10 @@ public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
 public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast)
 {
     int client = GetClientOfUserId(event.GetInt("userid"));
+    if (client && g_bGod[client])
+    {
+        RequestFrame(Frame_ApplyGod, GetClientUserId(client));
+    }
     if (g_CurrentMode != Mode_VSH || client == 0 || !IsFakeClient(client) || GetClientTeam(client) != view_as<int>(TFTeam_Red))
     {
         return;

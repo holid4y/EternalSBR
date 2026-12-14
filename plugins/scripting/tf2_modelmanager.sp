@@ -356,12 +356,28 @@ public void OnPluginEnd()
     delete g_BodygroupTable;
 }
 
+// The models and refits are precached here and not after the configs: people who stay through a
+// map change start loading as soon as the map is up, and ~300 precaches landing after that all go
+// into their first update, which overflows ("Reliable snapshot overflow" drops all of them).
+public void OnMapStart()
+{
+    Configs_ItemListParse();
+}
+
 public void OnConfigsExecuted()
 {
     g_hCvarVersion.SetString(PLUGIN_VERSION);
     SyncCvarsFromHandles();
     RestartAnnounceTimer();
-    Configs_ItemListParse();
+
+    // only again if the config changed where the lists are
+    char path[PLATFORM_MAX_PATH], dir[PLATFORM_MAX_PATH];
+    g_hCvarFileList.GetString(path, sizeof(path));
+    g_hCvarDropinDir.GetString(dir, sizeof(dir));
+    if (!StrEqual(path, g_sConfigFilePath) || !StrEqual(dir, g_sDropinDir))
+    {
+        Configs_ItemListParse();
+    }
 }
 
 public void OnMapEnd()
