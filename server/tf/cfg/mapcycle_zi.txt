@@ -4,3 +4,9 @@ zi_blazehattan
 zi_woods
 zi_sanitarium
 zi_devastation_final1
+// community maps from the Workshop
+zi_stronghold_v4_0_5
+zi_facility_b5
+zi_hallow_a4b
+zi_mansion_b8
+zi_orleans

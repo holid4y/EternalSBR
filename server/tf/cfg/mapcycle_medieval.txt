@@ -2,3 +2,11 @@
 cp_degrootkeep
 cp_degrootkeep_rats
 cp_burghausen
+ctf_medi_evil
+// community maps from the Workshop
+koth_ye_olde_harveste_v4
+ctf_teufortress
+ctf_2castle
+cp_marienwerder_rc
+koth_sollytude
+plr_medieval_hightower_b3
