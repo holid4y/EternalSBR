@@ -3,6 +3,7 @@
 #include <tf2>
 #include <tf2_stocks>
 #include <actions>
+#include <tf2utils>
 
 public Plugin myinfo = {
 	name = "Atlas Behavior",
@@ -22,6 +23,11 @@ ConVar g_Debug;
 float g_HuntNext[MAXPLAYERS + 1];
 float g_ActionSince[MAXPLAYERS + 1][2];   // [client][0] RetreatToCover start, [1] SpyLurk start
 float g_LurkLimit[MAXPLAYERS + 1];
+float g_LastPatient[MAXPLAYERS + 1];
+float g_InSpawnSince[MAXPLAYERS + 1];  // 0 = not in its spawn room
+bool g_LeaveSpawn[MAXPLAYERS + 1];   // when the medic last had someone on the beam
+Handle g_ClassAction;        // CTFBotScenarioMonitor::DesiredScenarioAndClassAction
+bool g_MvM;
 bool g_Arena;                // Versus Saxton Hale: no objective to build for, capture or defend
 
 public void OnPluginStart()
@@ -33,11 +39,20 @@ public void OnPluginStart()
 	PrepSDKCall_SetFromConf(gd, SDKConf_Signature, "CTFBotSeekAndDestroy::CTFBotSeekAndDestroy");
 	PrepSDKCall_AddParameter(SDKType_Float, SDKPass_Plain);
 	g_SeekAndDestroy = EndPrepSDKCall();
+	StartPrepSDKCall(SDKCall_Raw);
+	if (PrepSDKCall_SetFromConf(gd, SDKConf_Signature, "CTFBotScenarioMonitor::DesiredScenarioAndClassAction"))
+	{
+		PrepSDKCall_AddParameter(SDKType_CBasePlayer, SDKPass_Pointer);
+		PrepSDKCall_SetReturnInfo(SDKType_PlainOldData, SDKPass_Plain);
+		g_ClassAction = EndPrepSDKCall();
+	}
 	delete gd;
+	if (g_ClassAction == null) LogError("DesiredScenarioAndClassAction not found: RED engineers in MvM keep the robot behaviour");
 	if (g_SeekAndDestroySize <= 0 || g_SeekAndDestroy == null) SetFailState("could not set up CTFBotSeekAndDestroy");
 	g_OurHunts = new ArrayList();
 	RegServerCmd("atlas_actions", Cmd_Actions, "print every bot's current behaviour stack");
 	g_Debug = CreateConVar("atlas_behavior_debug", "0", "log every behaviour change this plugin makes");
+	CreateTimer(2.0, Timer_Spawn, _, TIMER_REPEAT);
 }
 
 public void OnMapStart()
@@ -52,16 +67,25 @@ public void OnConfigsExecuted()
 	GetCurrentMap(map, sizeof(map));
 	GetMapDisplayName(map, name, sizeof(name));
 	g_Arena = FindEntityByClassname(-1, "tf_logic_arena") != -1 || StrContains(name, "zi_", false) == 0;
+	g_MvM = GameRules_GetProp("m_bPlayingMannVsMachine") != 0;
 }
 
 public void OnClientPutInServer(int client)
 {
 	g_HuntNext[client] = 0.0;
 	g_ActionSince[client][0] = g_ActionSince[client][1] = 0.0;
+	g_LastPatient[client] = 0.0;
+	g_InSpawnSince[client] = 0.0;
+	g_LeaveSpawn[client] = false;
 }
 
 public void OnActionCreated(BehaviorAction action, int actor, const char[] name, ActionId id)
 {
+	if (StrEqual(name, "ScenarioMonitor"))
+	{
+		action.OnUpdate = Monitor_OnUpdate;
+		return;
+	}
 	if (StrEqual(name, "SeekAndDestroy"))
 	{
 		int i = g_OurHunts.FindValue(action);
@@ -73,6 +97,13 @@ public void OnActionCreated(BehaviorAction action, int actor, const char[] name,
 		return;
 	}
 	if (actor < 1 || actor > MaxClients || !IsClientInGame(actor) || !IsFakeClient(actor)) return;
+	// MvM: the robots play the mission their own way; only the RED defenders are ours
+	if (g_MvM && GetClientTeam(actor) != view_as<int>(TFTeam_Red)) return;
+	if (g_MvM && StrEqual(name, "MvMEngineerIdle") && g_ClassAction != null)
+	{
+		action.OnUpdate = MvMEngineer_OnUpdate;
+		return;
+	}
 	// In VSH the bots would wait at spawn: engineers for a building spot that doesn't exist,
 	// everyone else for a point that stays locked. They go after the enemy instead.
 	if (g_Arena && (StrEqual(name, "EngineerBuild") || StrEqual(name, "CapturePoint") || StrEqual(name, "DefendPoint")))
@@ -86,9 +117,10 @@ public void OnActionCreated(BehaviorAction action, int actor, const char[] name,
 		action.OnUpdate = ArenaLurk_OnUpdate;
 		return;
 	}
-	if (g_Arena && StrEqual(name, "Heal"))
+	if (StrEqual(name, "Heal"))
 	{
-		action.OnUpdate = ArenaHeal_OnUpdate;
+		g_LastPatient[actor] = GetGameTime();
+		action.OnUpdate = g_Arena ? ArenaHeal_OnUpdate : Heal_OnUpdate;
 		return;
 	}
 	if (StrEqual(name, "RetreatToCover"))
@@ -137,6 +169,7 @@ Action ArenaLurk_OnUpdate(BehaviorAction action, int actor, float interval, Acti
 // left to heal goes fighting.
 Action ArenaHeal_OnUpdate(BehaviorAction action, int actor, float interval, ActionResult result)
 {
+	if (!HasMedigun(actor)) return Heal_OnUpdate(action, actor, interval, result);
 	int team = GetClientTeam(actor);
 	for (int c = 1; c <= MaxClients; c++)
 	{
@@ -146,6 +179,92 @@ Action ArenaHeal_OnUpdate(BehaviorAction action, int actor, float interval, Acti
 	BehaviorAction hunt = SeekAndDestroy(GetRandomFloat(20.0, 30.0));
 	if (hunt == INVALID_ACTION) return Plugin_Continue;
 	return action.SuspendFor(hunt, "arena: only medics left to heal");
+}
+
+// The bot medic stays in Heal even without a medigun (Medieval) and waits at spawn when nobody it
+// likes to heal is around. Without a beam to use, it fights; with nobody to heal for a while, it
+// goes where the fighting is, which is also where the patients turn up.
+bool HasMedigun(int actor)
+{
+	int w = GetPlayerWeaponSlot(actor, TFWeaponSlot_Secondary);
+	char cls[32];
+	return w != -1 && GetEntityClassname(w, cls, sizeof(cls)) && StrEqual(cls, "tf_weapon_medigun");
+}
+
+Action Heal_OnUpdate(BehaviorAction action, int actor, float interval, ActionResult result)
+{
+	float now = GetGameTime();
+	if (HasMedigun(actor))
+	{
+		int gun = GetPlayerWeaponSlot(actor, TFWeaponSlot_Secondary);
+		if (GetEntPropEnt(gun, Prop_Send, "m_hHealingTarget") != -1)
+		{
+			g_LastPatient[actor] = now;
+			return Plugin_Continue;
+		}
+		if (now - g_LastPatient[actor] < 6.0) return Plugin_Continue;
+	}
+	g_LastPatient[actor] = now + 15.0;   // after the hunt it looks for patients again
+	BehaviorAction hunt = SeekAndDestroy(GetRandomFloat(15.0, 25.0));
+	if (hunt == INVALID_ACTION) return Plugin_Continue;
+	return action.SuspendFor(hunt, HasMedigun(actor) ? "nobody to heal here" : "no medigun");
+}
+
+// A RED engineer in MvM gets the robots' behaviour (walk to a robot nest). Asked with the MvM flag
+// off for the length of the call, the game hands back the normal one, EngineerBuild, which builds
+// on the spot engineers.nut picked (the gate being held, then the hatch). Same tick: no client sees it.
+Action MvMEngineer_OnUpdate(BehaviorAction action, int actor, float interval, ActionResult result)
+{
+	BehaviorAction monitor = action.Parent;
+	if (monitor == INVALID_ACTION) return Plugin_Continue;
+	GameRules_SetProp("m_bPlayingMannVsMachine", 0, _, _, false);
+	BehaviorAction build = view_as<BehaviorAction>(SDKCall(g_ClassAction, monitor, actor));
+	GameRules_SetProp("m_bPlayingMannVsMachine", 1, _, _, false);
+	if (build == INVALID_ACTION) return Plugin_Continue;
+	return action.ChangeTo(build, "RED engineer builds for the team");
+}
+
+// No bot stays in its spawn room once the round is on, whatever kept it there (a spot it can't
+// reach, a point it waits for, nobody to heal). ScenarioMonitor holds every class behaviour, so
+// suspending it for a hunt takes the bot out whatever it was doing; afterwards it carries on.
+public Action Timer_Spawn(Handle timer)
+{
+	float now = GetGameTime();
+	RoundState state = GameRules_GetRoundState();
+	bool live = (state == RoundState_RoundRunning || state == RoundState_Stalemate) && !GameRules_GetProp("m_bInSetup");
+	float pos[3];
+	for (int c = 1; c <= MaxClients; c++)
+	{
+		if (!IsClientInGame(c) || !IsFakeClient(c) || !IsPlayerAlive(c) || g_MvM || !live)
+		{
+			g_InSpawnSince[c] = 0.0;
+			continue;
+		}
+		GetClientAbsOrigin(c, pos);
+		if (!TF2Util_IsPointInRespawnRoom(pos, c, true))
+		{
+			g_InSpawnSince[c] = 0.0;
+			continue;
+		}
+		if (g_InSpawnSince[c] == 0.0)
+			g_InSpawnSince[c] = now;
+		else if (now - g_InSpawnSince[c] > 10.0)
+		{
+			g_LeaveSpawn[c] = true;
+			g_InSpawnSince[c] = now;   // one push, then another 10 s if it comes back
+		}
+	}
+	return Plugin_Continue;
+}
+
+Action Monitor_OnUpdate(BehaviorAction action, int actor, float interval, ActionResult result)
+{
+	if (!g_LeaveSpawn[actor]) return Plugin_Continue;
+	g_LeaveSpawn[actor] = false;
+	BehaviorAction hunt = SeekAndDestroy(GetRandomFloat(20.0, 30.0));
+	if (hunt == INVALID_ACTION) return Plugin_Continue;
+	if (g_Debug.BoolValue) PrintToServer("atlas_behavior: %N leaves its spawn room", actor);
+	return action.SuspendFor(hunt, "out of the spawn room");
 }
 
 // the game's own roaming hunt, built the way CTFBotCapturePoint::Update builds it

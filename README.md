@@ -25,6 +25,7 @@ and custom content is served over HTTPS.
 | `eternal_gifts` | Extra cosmetics for given SteamIDs, from `configs/eternal_gifts.cfg` (server only; see the `.example`). Also keeps the VIP list: `sm_vip`, `sm_unvip` and `sm_vips` (root admins), saved in `data/eternal/vips.txt`. |
 | `eternal_robots` | MvM robots spawn with a random stock hat of their class, and some giants with an unusual effect. Only stock items, so nobody downloads anything, and robots the mission already dressed are left alone. |
 | `eternal_mvmrobots` | MvM: RED takes 6 and nobody is kicked for a full server. Anyone else plays on BLU as a robot (sigsegv-mvm's blue humans) and picks one with `!robo`: any class, or a giant, one at a time. Robot model, voice lines and, for giants, the boss model, size, health and speed. |
+| `eternal_sprays` | Sprays come back after a round restart and reach whoever joins later; aiming at one shows who made it. |
 | `atlas_botskills` | Bots call out spies and sentries, react to taunts, pyros put out teammates, medics and engineers defend themselves. |
 | `atlas_behavior` | Changes bot behaviour from inside their own decision tree (needs the Actions extension). |
 | `eternal_botsense` | RED bots are told where the enemy is: the VSH boss always, MvM robots once they're close. Without it they wait at spawn until the enemy walks into view. |
@@ -59,9 +60,6 @@ Useful options: `--hide-cosmetics`, `--no-refits` (smaller download), `--admin-o
 `--steamid <id>` (repeat for more people), `--team RED|BLU` and `--deploy`, which sends it to the
 server and updates FastDL. The first import creates `tf/custom/eternal_models`, and srcds only
 picks up new custom folders when it starts, so restart once after that.
-
-`tools/import-aussie.py` does the same for recoloured Australium weapon mods: each colour becomes
-an option of the Australium effect in `!items`, and only whoever picks it sees the colour.
 
 ## Community MvM missions
 

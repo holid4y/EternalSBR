@@ -84,8 +84,8 @@ int g_WeaponFx[MAXPLAYERS + 1][10][SLOTS][WFX];
 int g_CosmeticFx[MAXPLAYERS + 1][10][COSMETICS][CFX];
 Cookie g_CookieWeaponFx[10];
 
-// Recoloured Australium (tools/import-aussie.py). The australium option is 0 off, 1 gold,
-// 2 and up one of these colours.
+// Recoloured Australium from configs/eternal_aussie.cfg, if the server has one (it doesn't now:
+// the extra models made every first download much longer). 0 off, 1 gold, 2 and up a colour.
 #define MAX_AUSSIE 8
 int g_AussieCount;
 char g_AussieTitle[MAX_AUSSIE][32];

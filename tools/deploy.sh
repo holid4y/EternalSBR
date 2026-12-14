@@ -25,6 +25,6 @@ fi
 if [[ -d build/missions ]]; then
     rsync -rt --chmod=D755,F644 --rsync-path="sudo -n -u $GAME_USER rsync" build/missions/ \
         "$SERVER:$GAME_DIR/tf/custom/eternal_mvm/"
-    ssh "$SERVER" "cd / && sudo -n -u $GAME_USER bash $SERVER_ROOT/scripts/build-fastdl.sh" | tail -1
+    ssh "$SERVER" "cd / && sudo -n -u $GAME_USER bash $SERVER_ROOT/scripts/build-fastdl.sh --clean" | tail -1
     ssh "$SERVER" "cd / && sudo -n -u $GAME_USER bash $SERVER_ROOT/scripts/fastdl-r2.sh" | tail -2
 fi

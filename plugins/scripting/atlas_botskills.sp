@@ -401,7 +401,29 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 	TFClassType cls = TF2_GetPlayerClass(client);
 	if (cls == TFClass_Pyro) return PyroTricks(client, buttons, vel, angles, weapon);
 	if (cls == TFClass_Engineer || cls == TFClass_Medic) return FightBack(client, cls, buttons, vel, angles, weapon);
+	if (cls == TFClass_Scout) return ScoutAim(client, buttons, angles);
 	return Plugin_Continue;
+}
+
+// TFBot tracks its target almost every tick, and with a scattergun up close that never misses.
+// While a scout bot fires, its aim drifts a few degrees and settles somewhere else every few
+// tenths of a second, the way a hand does: close shots still land, longer ones spread out.
+float g_ScoutDrift[MAXPLAYERS + 1][2];
+float g_ScoutDriftNext[MAXPLAYERS + 1];
+
+Action ScoutAim(int client, int buttons, float angles[3])
+{
+	if (!(buttons & IN_ATTACK)) return Plugin_Continue;
+	float now = GetGameTime();
+	if (now >= g_ScoutDriftNext[client])
+	{
+		g_ScoutDrift[client][0] = GetRandomFloat(-3.0, 3.0);
+		g_ScoutDrift[client][1] = GetRandomFloat(-4.5, 4.5);
+		g_ScoutDriftNext[client] = now + GetRandomFloat(0.2, 0.4);
+	}
+	angles[0] += g_ScoutDrift[client][0];
+	angles[1] += g_ScoutDrift[client][1];
+	return Plugin_Changed;
 }
 
 // spy checks: now and then, out of a fight, a pyro puffs fire at a teammate near him and an engineer

@@ -251,6 +251,31 @@ def load_deploy_env() -> dict[str, str]:
     return env
 
 
+def shrink_textures(tf: Path, limit: int) -> None:
+    """Every player downloads these on first join: big or uncompressed textures become DXT
+    at most `limit` pixels wide (DXT5 where there is alpha). Some mods ship 4096px RGB."""
+    from PIL import Image
+    from srctools.vtf import VTF, ImageFormats
+    for path in sorted(tf.rglob("*.vtf")):
+        with path.open("rb") as f:
+            vtf = VTF.read(f)
+            vtf.load()
+            img = vtf.get().to_PIL().convert("RGBA")
+        if max(img.size) <= limit and vtf.format.name.startswith("DXT"):
+            continue
+        if max(img.size) > limit:
+            scale = limit / max(img.size)
+            img = img.resize((max(4, int(img.width * scale)), max(4, int(img.height * scale))), Image.LANCZOS)
+        fmt = ImageFormats.DXT5 if img.getchannel("A").getextrema()[0] < 250 else ImageFormats.DXT1
+        small = VTF(img.width, img.height, version=(7, 2), fmt=fmt, flags=vtf.flags)
+        small.get().copy_from(img.tobytes(), ImageFormats.RGBA8888)
+        small.compute_mipmaps()
+        before = path.stat().st_size
+        with path.open("wb") as f:
+            small.save(f)
+        print(f"  {path.name}: {before / 1e6:.1f} -> {path.stat().st_size / 1e6:.1f} MB ({img.width}px {fmt.name})")
+
+
 def deploy(out: Path, name: str) -> None:
     env = load_deploy_env()
     host, game = env["SERVER"], env["GAME_DIR"]
@@ -280,6 +305,8 @@ def main() -> None:
     ap.add_argument("--admin-only", action="store_true")
     ap.add_argument("--steamid", action="append", default=[], help="only these players can pick it (repeat)")
     ap.add_argument("--out", type=Path, default=REPO / "build" / "models")
+    ap.add_argument("--max-texture", type=int, default=2048,
+                    help="shrink textures wider than this and compress them to DXT (0 = keep as they are)")
     ap.add_argument("--deploy", action="store_true", help="copy to the server and refresh FastDL")
     args = ap.parse_args()
 
@@ -316,6 +343,9 @@ def main() -> None:
 
     cfg = write_config(out, name, entries, "HIDE_HATS" if args.hide_cosmetics else "",
                        args.team, args.admin_only, args.steamid, refits)
+
+    if args.max_texture:
+        shrink_textures(imp.tf, args.max_texture)
 
     size = sum(p.stat().st_size for p in imp.tf.rglob("*") if p.is_file())
     others = sum(1 for f in src.files if f.startswith("models/") and f.endswith(".mdl")) - len(wanted)

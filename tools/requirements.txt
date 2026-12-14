@@ -1,1 +1,3 @@
 valve-parsers==1.2.2
+srctools==2.7.0
+pillow==13.0.0

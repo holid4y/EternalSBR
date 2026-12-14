@@ -46,6 +46,8 @@ ConVar g_cvVoteTime;
 ConVar g_cvVoteCooldown;
 ConVar g_cvBotQuota;
 ConVar g_cvMvMBots;
+ConVar g_cvBotsOff;
+int g_iVshQuota = -1;   // mode_vsh.cfg's tf_bot_quota, put back when people leave
 ConVar g_cvLauncherUrl;
 
 Mode g_CurrentMode = Mode_Vanilla;
@@ -148,7 +150,8 @@ public void OnPluginStart()
     CreateTimer(12.0, Timer_StartHint, _, TIMER_REPEAT);
     g_cvScrambleCooldown    = CreateConVar("eternal_scramble_cooldown", "300", "Segundos entre duas votações de !scramble.", _, true, 0.0);
     g_cvAutoVote            = CreateConVar("eternal_mode_autovote", "1800", "A cada quantos segundos perguntar se trocam de modo ou continuam (0 = nunca).", _, true, 0.0);
-    g_cvMvMBots             = CreateConVar("eternal_mvm_bots", "0", "In MvM, bots join RED until the team has this many players (0 = no bots). Only while a person is on the server.", _, true, 0.0, true, 6.0);
+    g_cvMvMBots             = CreateConVar("eternal_mvm_bots", "6", "In MvM, bots join RED until the team has this many players (0 = no bots). Only while a person is on the server.", _, true, 0.0, true, 6.0);
+    g_cvBotsOff             = CreateConVar("eternal_bots_off_at", "4", "MvM and VSH: with this many people playing (on RED in MvM), the helper bots leave (0 = never).", _, true, 0.0, true, 32.0);
     AutoExecConfig(true, "eternal");
 
     g_cvBotQuota = FindConVar("tf_bot_quota");
@@ -358,6 +361,30 @@ public void OnMapStart()
     SetMapcycle();
 }
 
+// tf_medieval is only read when a map loads: it has to be right before the change, or a zombie
+// map after a medieval one plays with melee and bows (and the bots stand there unarmed).
+void PrepareMedieval(const char[] map)
+{
+    FindConVar("tf_medieval").SetBool(ModeOfMap(map) == Mode_Medieval);
+}
+
+public void OnMapEnd()
+{
+    char next[PLATFORM_MAX_PATH];
+    if (GetNextMap(next, sizeof(next)))
+        PrepareMedieval(next);
+}
+
+// changelevel from the console skips all of the above: the map is loaded again, this time right
+public Action Timer_FixMedieval(Handle timer)
+{
+    char map[PLATFORM_MAX_PATH];
+    GetCurrentMap(map, sizeof(map));
+    PrepareMedieval(map);
+    ForceChangeLevel(map, "tf_medieval did not match the mode");
+    return Plugin_Stop;
+}
+
 // Before anyone's OnConfigsExecuted: the map vote, nominations and !map read this list then.
 void SetMapcycle()
 {
@@ -383,6 +410,15 @@ public void OnConfigsExecuted()
     // server.cfg already ran; the mode cfg goes on top of it.
     ServerCommand("exec eternal/mode_%s.cfg", g_sModeNames[g_CurrentMode]);
     LogMessage("Mode: %s", g_sModeNames[g_CurrentMode]);
+    static char s_sFixedMap[PLATFORM_MAX_PATH];   // once per map, never a reload loop
+    char map[PLATFORM_MAX_PATH];
+    GetCurrentMap(map, sizeof(map));
+    if (view_as<bool>(GameRules_GetProp("m_bPlayingMedieval")) != (g_CurrentMode == Mode_Medieval) && !StrEqual(map, s_sFixedMap))
+    {
+        strcopy(s_sFixedMap, sizeof(s_sFixedMap), map);
+        LogMessage("Medieval rules don't match the mode, reloading the map");
+        CreateTimer(1.0, Timer_FixMedieval, _, TIMER_FLAG_NO_MAPCHANGE);
+    }
 
     if (g_CurrentMode == Mode_Vanilla)
     {
@@ -392,6 +428,44 @@ public void OnConfigsExecuted()
     {
         CreateTimer(3.0, Timer_MvMBots, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
     }
+    else if (g_CurrentMode == Mode_VSH)
+    {
+        g_iVshQuota = -1;
+        CreateTimer(5.0, Timer_VshBots, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+    }
+}
+
+// VSH: bots fill the teams only while few people play. The quota changes between rounds only,
+// so the boss's health is worked out from the players that are really in the round.
+public Action Timer_VshBots(Handle timer)
+{
+    if (g_CurrentMode != Mode_VSH || g_cvBotQuota == null)
+    {
+        return Plugin_Stop;
+    }
+    if (g_iVshQuota < 0)
+    {
+        g_iVshQuota = g_cvBotQuota.IntValue;   // the mode cfg has run by now
+    }
+    RoundState state = GameRules_GetRoundState();
+    if (state == RoundState_RoundRunning || state == RoundState_Stalemate)
+    {
+        return Plugin_Continue;
+    }
+    int people = 0;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && !IsFakeClient(i) && GetClientTeam(i) > 1)
+        {
+            people++;
+        }
+    }
+    int want = (g_cvBotsOff.IntValue > 0 && people >= g_cvBotsOff.IntValue) ? 0 : g_iVshQuota;
+    if (g_cvBotQuota.IntValue != want)
+    {
+        g_cvBotQuota.IntValue = want;
+    }
+    return Plugin_Continue;
 }
 
 // MvM defenders: RED gets bots (the Bot Overhaul MvM plugins teach them to play) until
@@ -450,6 +524,10 @@ public Action Timer_MvMBots(Handle timer)
         if (redPeople + want > 6)
         {
             want = 6 - redPeople;
+        }
+        if (g_cvBotsOff.IntValue > 0 && redPeople >= g_cvBotsOff.IntValue)
+        {
+            want = 0;
         }
     }
 
@@ -551,6 +629,7 @@ public Action Timer_ChangeMap(Handle timer)
 {
     if (g_sPendingMap[0] != '\0')
     {
+        PrepareMedieval(g_sPendingMap);
         ForceChangeLevel(g_sPendingMap, "RedeEternalBR mode/map vote");
     }
     return Plugin_Stop;

@@ -7,6 +7,7 @@
 
 #include <sourcemod>
 #include <sdktools>
+#include <sdkhooks>
 #include <tf2>
 #include <tf2_stocks>
 #include <clientprefs>
@@ -185,6 +186,10 @@ ArrayList g_BodygroupTable = null;
 int g_iPlayerItem[MAXPLAYERS + 1] = { -1, ... };
 int g_iPlayerFlags[MAXPLAYERS + 1];
 int g_iPlayerBGroups[MAXPLAYERS + 1];
+int g_iBotItem[MAXPLAYERS + 1] = { -1, ... };            // the model a bot drew for its class this map
+TFClassType g_iBotItemClass[MAXPLAYERS + 1];
+bool g_bReapplyQueued[MAXPLAYERS + 1];
+ConVar g_hCvarBotChance;
 bool g_bRotationTauntSet[MAXPLAYERS + 1];
 TFClassType g_iPlayerSpawnClass[MAXPLAYERS + 1] = { TFClass_Unknown, ... };
 
@@ -317,6 +322,8 @@ public void OnPluginStart()
     g_hCvarDropinDir.AddChangeHook(Cvar_UpdateCfg);
     g_hCvarMaxItems.AddChangeHook(Cvar_UpdateCfg);
 
+    g_hCvarBotChance = CreateConVar("tf_models_bot_chance", "0.3", "Chance that a bot plays its class with one of the server's models (0 = never).", _, true, 0.0, true, 1.0);
+
     AutoExecConfig(true, "tf2_modelmanager");
 
     if (g_bLateLoad)
@@ -361,6 +368,10 @@ public void OnPluginEnd()
 // into their first update, which overflows ("Reliable snapshot overflow" drops all of them).
 public void OnMapStart()
 {
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        g_iBotItemClass[i] = TFClass_Unknown;   // bots draw again on every map
+    }
     Configs_ItemListParse();
 }
 
@@ -474,6 +485,9 @@ void AddBodygroupDef(const char[] token, TFClassType playerClass, int flagBit, i
 void ResetClientState(int client)
 {
     g_iPlayerItem[client] = -1;
+    g_iBotItem[client] = -1;
+    g_iBotItemClass[client] = TFClass_Unknown;
+    g_bReapplyQueued[client] = false;
     g_iPlayerFlags[client] = 0;
     g_iPlayerBGroups[client] = 0;
     g_bRotationTauntSet[client] = false;
@@ -575,7 +589,7 @@ public void Event_InventoryApplication(Event event, const char[] name, bool dont
 {
     int userid = event.GetInt("userid");
     int client = GetClientOfUserId(userid);
-    if (!IsValidClient(client) || IsFakeClient(client) || IsModeBlu(client))
+    if (!IsValidClient(client) || IsModeBlu(client))
     {
         return;
     }
@@ -602,7 +616,7 @@ public Action Timer_EquipItem(Handle timer, int userid)
     }
 
     g_iPlayerBGroups[client] = GetEntProp(client, Prop_Send, "m_nBody");
-    g_iPlayerItem[client] = Item_RetrieveSlotCookie(client);
+    g_iPlayerItem[client] = IsFakeClient(client) ? Bot_PickItem(client) : Item_RetrieveSlotCookie(client);
 
     if (!Item_IsWearable(client, g_iPlayerItem[client]))
     {
@@ -1144,10 +1158,16 @@ bool Item_IsWearable(int client, int itemIndex, bool adminForce = false)
         return false;
     }
 
-    // Bots never wear models. In MvM they are the robots, and the game sets their model itself.
+    // Bots wear only what anyone may wear, never on the robot/boss/zombie side.
     if (IsFakeClient(client))
     {
-        return false;
+        ModelItem botItem;
+        g_Items.GetArray(itemIndex, botItem);
+        return !IsModeBlu(client)
+            && !(botItem.flags & (FLAG_ADMIN_ONLY | FLAG_REQUIRES_STEAMID | FLAG_INVISIBLE))
+            && botItem.adminOverrides[0] == '\0'
+            && (Client_ClassFlags(client) & botItem.classes)
+            && (Client_TeamFlags(client) & botItem.teams);
     }
 
     if (g_iPlayerFlags[client] & PLAYER_OVERRIDE)
@@ -2125,4 +2145,96 @@ bool IsModeBlu(int client)
     GetCurrentMap(map, sizeof(map));
     GetMapDisplayName(map, name, sizeof(name));
     return StrContains(name, "zi_", false) == 0;
+}
+
+// A bot keeps the model it drew for a class until the map ends or it changes class.
+int Bot_PickItem(int client)
+{
+    TFClassType playerClass = TF2_GetPlayerClass(client);
+    if (g_iBotItemClass[client] == playerClass)
+    {
+        return g_iBotItem[client];
+    }
+    g_iBotItemClass[client] = playerClass;
+    g_iBotItem[client] = -1;
+    if (GetURandomFloat() >= g_hCvarBotChance.FloatValue)
+    {
+        return -1;
+    }
+    int picks[64], count;
+    int total = g_Items.Length;
+    for (int i = 0; i < total && count < sizeof(picks); i++)
+    {
+        if (Item_IsWearable(client, i))
+        {
+            picks[count++] = i;
+        }
+    }
+    if (count > 0)
+    {
+        g_iBotItem[client] = picks[GetURandomInt() % count];
+    }
+    return g_iBotItem[client];
+}
+
+// Cosmetics given after the model (!itens, gifts, the bots' cosmetics) come in visible and put
+// back the body parts they hide, like the feet under shoes. Each new one gets the model's rules.
+public void OnEntityCreated(int entity, const char[] classname)
+{
+    if (StrContains(classname, "tf_wearable") == 0 || StrEqual(classname, "tf_powerup_bottle"))
+    {
+        SDKHook(entity, SDKHook_SpawnPost, Wearable_SpawnPost);
+    }
+}
+
+void Wearable_SpawnPost(int entity)
+{
+    CreateTimer(0.1, Timer_WearableOwner, EntIndexToEntRef(entity), TIMER_FLAG_NO_MAPCHANGE);
+}
+
+public Action Timer_WearableOwner(Handle timer, int ref)
+{
+    int entity = EntRefToEntIndex(ref);
+    if (entity == INVALID_ENT_REFERENCE)
+    {
+        return Plugin_Stop;
+    }
+    int client = GetEntPropEnt(entity, Prop_Send, "m_hOwnerEntity");
+    if (client >= 1 && client <= MaxClients && g_iPlayerItem[client] != -1 && !g_bReapplyQueued[client])
+    {
+        g_bReapplyQueued[client] = true;
+        RequestFrame(Frame_Reapply, GetClientUserId(client));
+    }
+    return Plugin_Stop;
+}
+
+void Frame_Reapply(int userid)
+{
+    int client = GetClientOfUserId(userid);
+    if (client == 0)
+    {
+        return;
+    }
+    g_bReapplyQueued[client] = false;
+    int itemIndex = g_iPlayerItem[client];
+    if (!IsPlayerAlive(client) || itemIndex < 0 || itemIndex >= g_Items.Length)
+    {
+        return;
+    }
+    ModelItem item;
+    g_Items.GetArray(itemIndex, item);
+    g_iPlayerBGroups[client] = GetEntProp(client, Prop_Send, "m_nBody");
+    SetEntProp(client, Prop_Send, "m_nBody", CalculateBodyGroups(client));
+    if (item.flags & FLAG_HIDE_HATS)
+    {
+        RemoveValveHat(client, false);
+    }
+    else
+    {
+        ApplyRefits(client, itemIndex, true);
+    }
+    if (item.flags & FLAG_HIDE_WEAPONS)
+    {
+        HideWeapons(client, false);
+    }
 }

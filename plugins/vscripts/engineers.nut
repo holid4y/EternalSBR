@@ -204,8 +204,17 @@ function AtlasEngi::ReadObjectives()
 		}
 	}
 
-	// intel only matters in CTF; other modes can carry helper flags that are not objectives
 	local rules = Entities.FindByClassname(null, "tf_gamerules");
+	// MvM: RED holds the gates (the points above, on maps that have them) and then the bomb hatch.
+	// The robots' engineers go to their own nests, so BLU gets nothing from here.
+	if (rules != null && NetProps.GetPropBool(rules, "m_bPlayingMannVsMachine")) {
+		out[BLU] = [];
+		for (local z = null; z = Entities.FindByClassname(z, "func_capturezone");)
+			out[RED].append({ key = "hatch" + z.entindex(), pos = z.GetCenter(), mode = "defend", nest = out[RED].len() == 0 });
+		return out;
+	}
+
+	// intel only matters in CTF; other modes can carry helper flags that are not objectives
 	local ctf = rules != null && NetProps.GetPropInt(rules, "m_nGameType") == 1;
 	for (local f = null; ctf && (f = Entities.FindByClassname(f, "item_teamflag"));) {
 		local team = f.GetTeam();

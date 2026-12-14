@@ -2,6 +2,7 @@
 #include <sdktools>
 #include <tf2>
 #include <tf2_stocks>
+#include <tf_econ_data>
 
 public Plugin myinfo = {
 	name = "Eternal Bot Sense",
@@ -47,6 +48,8 @@ public void OnPluginStart()
 
 	g_Range = CreateConVar("eternal_botsense_mvm_range", "2500", "MvM: RED bots know about robots closer than this.", _, true, 0.0);
 	CreateTimer(2.0, Timer_Sense, _, TIMER_REPEAT);
+	CreateTimer(1.0, Timer_Hands, _, TIMER_REPEAT);
+	HookEvent("post_inventory_application", Event_Inventory);
 	OnMapStart();
 }
 
@@ -104,4 +107,65 @@ public Action Timer_Sense(Handle timer)
 		}
 	}
 	return Plugin_Continue;
+}
+
+// A bot without a weapon in hand T-poses and never fights: it happens when a weapon it held is
+// taken away (Medieval, a swapped loadout). It takes out whatever it still has.
+public Action Timer_Hands(Handle timer)
+{
+	for (int bot = 1; bot <= MaxClients; bot++)
+	{
+		if (!IsClientInGame(bot) || !IsFakeClient(bot) || !IsPlayerAlive(bot))
+			continue;
+		if (GetEntPropEnt(bot, Prop_Send, "m_hActiveWeapon") != -1)
+			continue;
+		for (int slot = TFWeaponSlot_Primary; slot <= TFWeaponSlot_Melee; slot++)
+		{
+			int w = GetPlayerWeaponSlot(bot, slot);
+			if (w == -1)
+				continue;
+			char cls[64];
+			GetEntityClassname(w, cls, sizeof(cls));
+			FakeClientCommand(bot, "use %s", cls);
+			if (GetEntPropEnt(bot, Prop_Send, "m_hActiveWeapon") == -1)
+				SetEntPropEnt(bot, Prop_Send, "m_hActiveWeapon", w);
+			break;
+		}
+	}
+	return Plugin_Continue;
+}
+
+// A weapon made for another class has no animations on this one (T-pose); out it goes.
+public void Event_Inventory(Event event, const char[] name, bool dontBroadcast)
+{
+	int bot = GetClientOfUserId(event.GetInt("userid"));
+	if (bot != 0 && IsFakeClient(bot))
+		CreateTimer(1.0, Timer_CheckWeapons, event.GetInt("userid"), TIMER_FLAG_NO_MAPCHANGE);
+}
+
+public Action Timer_CheckWeapons(Handle timer, int userid)
+{
+	int bot = GetClientOfUserId(userid);
+	if (bot == 0 || !IsPlayerAlive(bot))
+		return Plugin_Stop;
+	TFClassType cls = TF2_GetPlayerClass(bot);
+	for (int slot = TFWeaponSlot_Primary; slot <= TFWeaponSlot_Melee; slot++)
+	{
+		int w = GetPlayerWeaponSlot(bot, slot);
+		if (w == -1)
+			continue;
+		int def = GetEntProp(w, Prop_Send, "m_iItemDefinitionIndex");
+		if (!TF2Econ_IsValidItemDefinition(def))
+			continue;
+		char have[64], want[64];
+		GetEntityClassname(w, have, sizeof(have));
+		TF2Econ_GetItemClassName(def, want, sizeof(want));
+		TF2Econ_TranslateWeaponEntForClass(want, sizeof(want), cls);
+		if (TF2Econ_GetItemLoadoutSlot(def, cls) != -1 && StrEqual(have, want))
+			continue;
+		LogMessage("%N (%d) had weapon %d (%s) that isn't for its class, removed", bot, cls, def, have);
+		RemovePlayerItem(bot, w);
+		RemoveEntity(w);
+	}
+	return Plugin_Stop;
 }
