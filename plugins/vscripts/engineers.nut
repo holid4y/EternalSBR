@@ -30,6 +30,8 @@
 	mid = null,                 // contested area for maps without points, carts or flags
 	hasObjectives = false,
 	humans = {},                // team -> [[pos, weight]]: sentries real engineers kept (demos.tf)
+	humanKit = {},              // "D"/"E"/"X" + team -> [[pos, weight]]: their dispensers and teleporters
+	arranged = {},              // building entindex -> handle already put in place
 	stats = { traces = 0, slices = 0 }
 };
 
@@ -41,16 +43,24 @@ function AtlasEngi::LoadHumans(map)
 {
 	humans = {};
 	humans[RED] <- []; humans[BLU] <- [];
+	humanKit = {};
 	local text = FileToString("atlas_humans_" + map + ".txt");
 	if (text == null) return;
 	foreach (line in split(text, "\n")) {
 		local f = split(line, " ");
-		if (f.len() < 6 || f[0] != "S") continue;
+		if (f.len() < 6) continue;
 		local team = f[1] == "red" ? RED : f[1] == "blue" ? BLU : 0;
 		if (team == 0) continue;
-		humans[team].append([Vector(f[2].tofloat(), f[3].tofloat(), f[4].tofloat()), f[5].tofloat()]);
+		local spot = [Vector(f[2].tofloat(), f[3].tofloat(), f[4].tofloat()), f[5].tofloat()];
+		if (f[0] == "S") humans[team].append(spot);
+		else if (f[0] == "D" || f[0] == "E" || f[0] == "X") {
+			local k = f[0] + team;
+			if (!(k in humanKit)) humanKit[k] <- [];
+			humanKit[k].append(spot);
+		}
 	}
-	Log("human sentry spots: " + humans[RED].len() + " red, " + humans[BLU].len() + " blue");
+	local kit = 0; foreach (k, l in humanKit) kit += l.len();
+	Log("human sentry spots: " + humans[RED].len() + " red, " + humans[BLU].len() + " blue; " + kit + " dispenser/teleporter spots");
 }
 
 // how strongly real engineers of this team favoured this place: weight fading to 0 at 400u,
@@ -76,7 +86,7 @@ function AtlasEngi::Init()
 	for (local e; e = Entities.FindByName(null, "atlas_engi_think");) e.Kill();
 	job = null; queue = []; adj = {}; center = {}; byId = {};
 	dist = {}; spawnSig = {}; spots = {}; objectives = {}; objSig = "";
-	assigned = {}; mid = null;
+	assigned = {}; arranged = {}; mid = null;
 	stats = { traces = 0, slices = 0 };
 
 	if (NavMesh.GetNavAreaCount() == 0) { Log("no nav mesh, engineers keep default placement"); return; }
@@ -386,7 +396,7 @@ function AtlasEngi::ScoreJob(team, obj)
 	local ideal = { defend = 550.0, attack = 850.0, escort = 450.0 }[obj.mode];
 	local band = { defend = 650.0, attack = 450.0, escort = 400.0 }[obj.mode];
 	local minD = { defend = 160.0, attack = 400.0, escort = 150.0 }[obj.mode];
-	local maxSide = { defend = 400.0, attack = -300.0, escort = 250.0 }[obj.mode];
+	local maxSide = { defend = 100.0, attack = -300.0, escort = 150.0 }[obj.mode];
 	local ops = 0;
 	yield;
 
@@ -473,8 +483,12 @@ function AtlasEngi::ScoreJob(team, obj)
 		local exp = far > 0 ? exposed.tofloat() / far : 0.0;
 		local pref = 1.0 - fabs(d - ideal) / band; if (pref < 0.0) pref = 0.0;
 		local wallScore = walls == 0 ? 0.0 : walls <= 5 ? walls / 5.0 : (8 - walls) / 3.0;
-		local height = (c.z - obj.pos.z) / 200.0; if (height > 1.0) height = 1.0; if (height < -1.0) height = -1.0;
-		local score = 3.0 * cov + 0.5 * sees / targets.len() - (attack ? 2.0 : 1.5) * exp + pref + 0.8 * wallScore + 0.5 * height
+		// a little height helps; a perch far above the floor is a prop top or ledge bots fumble
+		local rise = c.z - obj.pos.z;
+		local height = rise > 300.0 ? -0.5 : rise / 300.0; if (height > 0.6) height = 0.6; if (height < -1.0) height = -1.0;
+		// out in front of the objective the sentry eats every spam before it shoots anything
+		local ahead = side > 0.0 ? side / 300.0 : 0.0;
+		local score = 3.0 * cov + 0.5 * sees / targets.len() - (attack ? 2.0 : 2.5) * exp - 0.8 * ahead + pref + 0.8 * wallScore + 0.5 * height
 			+ HumanBonus(team, c);
 		ranked.append({ area = a, pos = c, score = score, marked = a.HasAttributeTF(ATTR_SENTRY_SPOT) });
 	}
@@ -533,6 +547,92 @@ function AtlasEngi::Engineers(team)
 	return list;
 }
 
+// TFBot drops its dispenser and teleporter exit wherever it stands. Once each is up it goes where
+// real engineers put theirs on this map (demos), or else behind the sentry: closer to our spawn,
+// out of sight of where the enemy comes from, on free floor.
+function AtlasEngi::Arrange(p, team, sentry, own)
+{
+	foreach (b in own) {
+		if (!b.IsValid()) continue;
+		local cls = b.GetClassname();
+		local kind = cls == "obj_dispenser" ? "D" : cls == "obj_teleporter" && NetProps.GetPropInt(b, "m_iObjectMode") == 1 ? "X" : null;
+		if (kind == null) continue;
+		local idx = b.entindex();
+		if (idx in arranged && arranged[idx] == b) continue;
+		if (NetProps.GetPropBool(b, "m_bCarried") || NetProps.GetPropBool(b, "m_bPlacing")) continue;
+		arranged[idx] <- b;
+		local to = KitSpot(team, sentry.GetOrigin(), kind);
+		if (to == null || (to - b.GetOrigin()).Length() < 48.0 || PlayerNear(to, 64.0)) continue;
+		b.SetAbsOrigin(to);
+		local d = sentry.GetOrigin() - to;
+		b.SetAbsAngles(QAngle(0, atan2(d.y, d.x) * 180.0 / PI, 0));
+		Log(NetProps.GetPropString(p, "m_szNetname") + " " + (kind == "D" ? "dispenser" : "teleporter exit") + " -> " + to);
+	}
+}
+
+function AtlasEngi::PlayerNear(pos, r)
+{
+	for (local q = null; q = Entities.FindByClassnameWithin(q, "player", pos, r);)
+		if (q.IsAlive()) return true;
+	return false;
+}
+
+function AtlasEngi::FreeFloor(c, size)
+{
+	if (InNoBuild(c)) return false;
+	local h = { start = c + Vector(0, 0, 8), end = c + Vector(0, 0, 9), hullmin = Vector(-size, -size, 0), hullmax = Vector(size, size, 64), mask = MASK_HULL };
+	TraceHull(h);
+	return !("startsolid" in h && h.startsolid) && h.fraction >= 1.0;
+}
+
+function AtlasEngi::KitSpot(team, s, kind)
+{
+	local near = kind == "D" ? 500.0 : 900.0, size = kind == "D" ? 24.0 : 28.0;
+	// what humans did with a sentry around here
+	local k = kind + team, best = null, bw = 0.0;
+	if (k in humanKit)
+		foreach (h in humanKit[k]) {
+			local d = (h[0] - s).Length();
+			if (d < 64.0 || d > near || h[1] <= bw) continue;
+			if (!FreeFloor(h[0], size)) continue;
+			best = h[0]; bw = h[1];
+		}
+	if (best != null) return best;
+
+	// otherwise read the mesh
+	local enemy = team == RED ? BLU : RED;
+	if (!(team in dist) || !(enemy in dist)) return null;
+	local dT = dist[team], dE = dist[enemy];
+	local sa = NavMesh.GetNearestNavArea(s, 256.0, false, true);
+	if (sa == null || !(sa.GetID() in dT) || !(sa.GetID() in dE)) return null;
+	local sT = dT[sa.GetID()], sE = dE[sa.GetID()];
+	local rmin = kind == "D" ? 80.0 : 150.0, rmax = kind == "D" ? 240.0 : 480.0, ideal = kind == "D" ? 140.0 : 300.0;
+	// where the enemy looks from: areas on their side of the sentry
+	local eyes = [], cands = [];
+	foreach (id, c in center) {
+		local d = (c - s).Length();
+		if (d >= rmin && d <= rmax) cands.append(id);
+		else if (d > 300.0 && d < 1600.0 && id in dE && dE[id] < sE - 250.0 && eyes.len() < 10 && RandomInt(0, 3) == 0)
+			eyes.append(c + Vector(0, 0, 60));
+	}
+	local top = -1e9;
+	foreach (id in cands) {
+		if (!(id in dT) || !(id in dE)) continue;
+		local a = byId[id], c = center[id];
+		if (a.HasAttributeTF(ATTR_SPAWN) || !a.IsFlat() || a.IsDamaging() || a.IsUnderwater()) continue;
+		if (dT[id] > sT + 50.0 || fabs(c.z - s.z) > (kind == "D" ? 72.0 : 160.0)) continue;
+		if (!FreeFloor(c, size)) continue;
+		local seen = 0;
+		foreach (e in eyes) if (Clear(e, c + Vector(0, 0, 40))) seen++;
+		local hidden = eyes.len() ? 1.0 - seen.tofloat() / eyes.len() : 1.0;
+		local back = (dE[id] - sE) / 300.0; if (back > 1.0) back = 1.0;
+		local fit = 1.0 - fabs((c - s).Length() - ideal) / ideal;
+		local score = 2.0 * hidden + 0.5 * back + fit;
+		if (score > top) { top = score; best = c; }
+	}
+	return best;
+}
+
 function AtlasEngi::OwnBuildings(p)
 {
 	local list = [];
@@ -561,6 +661,7 @@ function AtlasEngi::Apply(p, rec, team)
 	foreach (b in own) if (b.IsValid() && b.GetClassname() == "obj_sentrygun" && !NetProps.GetPropBool(b, "m_bCarried")) sentry = b;
 	if (sentry == null || (sentry.GetOrigin() - rec.pos).Length() <= RELOCATE) {
 		if (p.GetHomeArea() != rec.area) p.SetHomeArea(rec.area);
+		if (sentry != null) Arrange(p, team, sentry, own);
 		return;
 	}
 	local sp = sentry.GetOrigin();

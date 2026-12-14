@@ -20,6 +20,7 @@ public Plugin myinfo = {
 Handle g_GetVision, g_AddKnown, g_Forget;
 ConVar g_Range;
 ConVar g_RangeAll;
+ArrayList g_Dropped;   // dropped weapons outside spawn rooms, oldest first
 
 enum SenseMode { Sense_All, Sense_VSH, Sense_MvM };
 SenseMode g_Mode = Sense_All;
@@ -52,12 +53,14 @@ public void OnPluginStart()
 	g_RangeAll = CreateConVar("eternal_botsense_range", "3000", "Other modes: bots know about enemies closer than this (0 = off).", _, true, 0.0);
 	CreateTimer(2.0, Timer_Sense, _, TIMER_REPEAT);
 	CreateTimer(1.0, Timer_Hands, _, TIMER_REPEAT);
+	CreateTimer(1.0, Timer_Metal, _, TIMER_REPEAT);
 	HookEvent("post_inventory_application", Event_Inventory);
 	OnMapStart();
 }
 
 public void OnMapStart()
 {
+	if (g_Dropped != null) g_Dropped.Clear();
 	char map[PLATFORM_MAX_PATH], name[PLATFORM_MAX_PATH];
 	GetCurrentMap(map, sizeof(map));
 	GetMapDisplayName(map, name, sizeof(name));
@@ -123,6 +126,63 @@ public Action Timer_Sense(Handle timer)
 			}
 			Tell(bot, t);
 		}
+	}
+	return Plugin_Continue;
+}
+
+// Weapons dropped inside a spawn room only pile up there (bots that switch class or die at the
+// cabinet), so they go at once; elsewhere no more than 16 lie around, oldest first.
+
+public void OnEntityCreated(int entity, const char[] classname)
+{
+	if (StrEqual(classname, "tf_dropped_weapon"))
+		RequestFrame(Frame_Dropped, EntIndexToEntRef(entity));
+}
+
+void Frame_Dropped(int ref)
+{
+	int ent = EntRefToEntIndex(ref);
+	if (ent == INVALID_ENT_REFERENCE)
+		return;
+	float pos[3];
+	GetEntPropVector(ent, Prop_Data, "m_vecAbsOrigin", pos);
+	if (TF2Util_IsPointInRespawnRoom(pos, -1, false))
+	{
+		RemoveEntity(ent);
+		return;
+	}
+	if (g_Dropped == null)
+		g_Dropped = new ArrayList();
+	g_Dropped.Push(ref);
+	while (g_Dropped.Length > 16)
+	{
+		int old = EntRefToEntIndex(g_Dropped.Get(0));
+		g_Dropped.Erase(0);
+		if (old != INVALID_ENT_REFERENCE)
+			RemoveEntity(old);
+	}
+}
+
+// TFBot engineers spend every bit of metal on the sentry and then walk off for ammo, so the AI
+// never gets to the dispenser and teleporter it would build next. Near its own sentry a bot
+// engineer gets a little metal each second, about what a dispenser hands out.
+public Action Timer_Metal(Handle timer)
+{
+	float pos[3], spos[3];
+	int sentry = -1;
+	while ((sentry = FindEntityByClassname(sentry, "obj_sentrygun")) != -1)
+	{
+		int eng = GetEntPropEnt(sentry, Prop_Send, "m_hBuilder");
+		if (eng < 1 || eng > MaxClients || !IsClientInGame(eng) || !IsFakeClient(eng) || !IsPlayerAlive(eng)
+			|| GetEntProp(sentry, Prop_Send, "m_bBuilding") || GetEntProp(sentry, Prop_Send, "m_bCarried"))
+			continue;
+		GetClientAbsOrigin(eng, pos);
+		GetEntPropVector(sentry, Prop_Send, "m_vecOrigin", spos);
+		if (GetVectorDistance(pos, spos) > 500.0)
+			continue;
+		int metal = GetEntProp(eng, Prop_Send, "m_iAmmo", _, 3);
+		if (metal < 200)
+			SetEntProp(eng, Prop_Send, "m_iAmmo", metal + 15 > 200 ? 200 : metal + 15, _, 3);
 	}
 	return Plugin_Continue;
 }
