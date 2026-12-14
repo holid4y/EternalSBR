@@ -12,6 +12,9 @@
 //   cheaters.txt   "<id> <reason>" per line, written by this plugin when it catches someone
 //   frogs.txt      "<steamid64> <until>" per line: whoever the vote turned into a frog stays one
 //                  until then (eternal_frog_hold), without a new vote, even across maps
+//
+// When that time runs out with the frog still in the game, it goes back to spawn and stays
+// there, frozen, until it leaves. Coming back opens the kick/frog vote again.
 
 #pragma semicolon 1
 
@@ -28,7 +31,7 @@
 
 #pragma newdecls required
 
-#define PLUGIN_VERSION "1.1.0"
+#define PLUGIN_VERSION "1.2.0"
 #define TAG "{gold}[RedeEternalBR]{default} "
 #define COLLISION_GROUP_DEBRIS_TRIGGER 2
 
@@ -36,7 +39,8 @@ enum Status
 {
     Status_None = 0,
     Status_Pending,   // frozen, waiting for the vote
-    Status_Frog
+    Status_Frog,
+    Status_Jailed     // frog time ran out in the game: frozen in spawn until they leave
 }
 
 ConVar g_cvVoteTime;
@@ -45,6 +49,8 @@ ConVar g_cvNoticeMedium;
 StringMap g_Sentinel;     // id -> 'H' or 'M'
 StringMap g_Caught;       // id -> reason
 StringMap g_Frogs;        // steamid64 -> unix time the frog decision lasts until
+StringMap g_Jailed;       // steamid64 of whoever is stuck in spawn; survives map changes
+StringMap g_Revote;       // steamid64 of whoever left while stuck: the vote comes back on return
 char g_sFrogsPath[PLATFORM_MAX_PATH];
 ConVar g_cvFrogHold;
 char g_sSentinelPath[PLATFORM_MAX_PATH];
@@ -52,6 +58,7 @@ char g_sCaughtPath[PLATFORM_MAX_PATH];
 
 Status g_Status[MAXPLAYERS + 1];
 bool g_bBefrogOnSpawn[MAXPLAYERS + 1];
+bool g_bHeld[MAXPLAYERS + 1];   // frog by a vote, with a clock (eternal_frog_hold)
 int g_VoteTarget = 0;     // userid of the player being voted on
 bool g_bNativeVotes = false;
 Handle g_hHud = null;
@@ -156,10 +163,15 @@ public void OnPluginStart()
     HookMedigun();
 
     HookEvent("player_spawn", Event_PlayerSpawn);
+    // Only a real disconnect: map changes also run OnClientDisconnect.
+    HookEvent("player_disconnect", Event_PlayerDisconnect);
+    CreateTimer(15.0, Timer_FrogClock, _, TIMER_REPEAT);
 
     g_Sentinel = new StringMap();
     g_Caught = new StringMap();
     g_Frogs = new StringMap();
+    g_Jailed = new StringMap();
+    g_Revote = new StringMap();
     BuildPath(Path_SM, g_sFrogsPath, sizeof(g_sFrogsPath), "data/eternal/frogs.txt");
     LoadFrogs();
     BuildPath(Path_SM, g_sSentinelPath, sizeof(g_sSentinelPath), "data/eternal/sentinel.txt");
@@ -323,6 +335,7 @@ public void OnClientPutInServer(int client)
 {
     g_Status[client] = Status_None;
     g_bBefrogOnSpawn[client] = false;
+    g_bHeld[client] = false;
     SDKHook(client, SDKHook_OnTakeDamage, OnTakeDamage);
 }
 
@@ -338,11 +351,31 @@ public void OnClientPostAdminCheck(int client)
         return;
     }
 
+    char id[32];
+    bool hasId = GetClientAuthId(client, AuthId_SteamID64, id, sizeof(id));
+    int dummy;
+
+    // Stuck in spawn and the map changed: still stuck.
+    if (hasId && g_Jailed.GetValue(id, dummy))
+    {
+        Jail(client, false);
+        return;
+    }
+
+    // Left while stuck: the players decide again, even if no list knows them.
+    if (hasId && g_Revote.GetValue(id, dummy))
+    {
+        g_Revote.Remove(id);
+        StartPunishment(client, true);
+        return;
+    }
+
     // Already voted into a frog recently: straight back to being one.
     int left = FrogHoldLeft(client);
     if (left > 0)
     {
         MakeFrog(client, false);
+        g_bHeld[client] = true;
         MC_PrintToChatAll(TAG ... "{lightgreen}%N{default} voltou e continua {limegreen}sapo{default} (decisão da votação, mais {gold}%dh%02d{default}).", client, left / 3600, (left / 60) % 60);
         return;
     }
@@ -402,6 +435,11 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
     {
         Freeze(client, true);
     }
+    else if (client > 0 && g_Status[client] == Status_Jailed)
+    {
+        Freeze(client, true);
+        CreateTimer(0.2, Timer_Refrog, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
+    }
     else if (client > 0 && g_Status[client] == Status_Frog)
     {
         CreateTimer(0.2, Timer_Refrog, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
@@ -411,7 +449,7 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
 public Action Timer_Refrog(Handle timer, int userid)
 {
     int client = GetClientOfUserId(userid);
-    if (client != 0 && g_Status[client] == Status_Frog && IsPlayerAlive(client))
+    if (client != 0 && (g_Status[client] == Status_Frog || g_Status[client] == Status_Jailed) && IsPlayerAlive(client))
     {
         FrogBody(client, true);
         if (g_bBefrogOnSpawn[client])
@@ -511,7 +549,7 @@ void Announce(int r, int g, int b, const char[] fmt, any ...)
 // (an old sentry, a fire still burning) gets to hurt anyone either.
 public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon)
 {
-    if (g_Status[client] != Status_Pending)
+    if (g_Status[client] != Status_Pending && g_Status[client] != Status_Jailed)
     {
         return Plugin_Continue;
     }
@@ -524,7 +562,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 
 public Action OnTakeDamage(int victim, int &attacker, int &inflictor, float &damage, int &damagetype)
 {
-    if (g_Status[victim] == Status_Frog)
+    if (g_Status[victim] == Status_Frog || g_Status[victim] == Status_Jailed)
     {
         damage = 0.0;
         return Plugin_Handled;
@@ -641,6 +679,7 @@ void MakeFrog(int client, bool announce = true, bool hold = false)
     if (hold)
     {
         HoldFrog(client);
+        g_bHeld[client] = g_cvFrogHold.IntValue > 0;
     }
     if (!announce)
     {
@@ -670,6 +709,59 @@ void Befrog(int client)
     else if (IsPlayerAlive(client))
     {
         TF2_RemoveAllWeapons(client);
+    }
+}
+
+// Frog time over while still in the game: back to spawn, frozen, until they leave.
+
+public Action Timer_FrogClock(Handle timer)
+{
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && g_Status[i] == Status_Frog && g_bHeld[i] && FrogHoldLeft(i) == 0)
+        {
+            Jail(i, true);
+        }
+    }
+    return Plugin_Continue;
+}
+
+// announce: false when the map changed and they are just being put back.
+void Jail(int client, bool announce)
+{
+    char id[32];
+    if (GetClientAuthId(client, AuthId_SteamID64, id, sizeof(id)))
+    {
+        g_Jailed.SetValue(id, 1);
+    }
+    g_Status[client] = Status_Jailed;
+    g_bHeld[client] = false;
+    if (!announce)
+    {
+        // Not spawned yet: the spawn hook freezes them and BeFrog comes back with them.
+        g_bBefrogOnSpawn[client] = true;
+        return;
+    }
+    LogAction(-1, client, "\"%L\" ran out of frog time and is stuck in spawn", client);
+    MC_PrintToChatAll(TAG ... "Acabou o tempo de sapo de {lightgreen}%N{default}. Agora ele fica parado no spawn.", client);
+    MC_PrintToChat(client, TAG ... "Seu tempo de sapo acabou. Você fica parado no spawn até sair; quando voltar, o pessoal vota de novo.");
+    if (IsPlayerAlive(client))
+    {
+        TF2_RespawnPlayer(client);
+    }
+}
+
+public void Event_PlayerDisconnect(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    char id[32];
+    if (client == 0 || IsFakeClient(client) || !GetClientAuthId(client, AuthId_SteamID64, id, sizeof(id)))
+    {
+        return;
+    }
+    if (g_Jailed.Remove(id))
+    {
+        g_Revote.SetValue(id, 1);
     }
 }
 
@@ -781,6 +873,17 @@ bool IsCheatBan(const char[] reason, const char[] command)
 
 public Action OnBanClient(int client, int time, int flags, const char[] reason, const char[] kick_message, const char[] command, any source)
 {
+    if (BansEveryone(client, flags))
+    {
+        // Ban the account instead; SourceMod still kicks them after this.
+        char id[64];
+        if (GetClientAuthId(client, AuthId_Steam2, id, sizeof(id)))
+        {
+            BanIdentity(id, time, BANFLAG_AUTHID, reason, command, source);
+        }
+        LogAction(-1, client, "IP ban of \"%L\" turned into a SteamID ban (players share the tunnel address)", client);
+        return Plugin_Handled;
+    }
     if (!IsCheatBan(reason, command))
     {
         return Plugin_Continue;
@@ -797,6 +900,11 @@ public Action OnBanClient(int client, int time, int flags, const char[] reason, 
 
 public Action OnBanIdentity(const char[] identity, int time, int flags, const char[] reason, const char[] command, any source)
 {
+    if ((flags & BANFLAG_IP) && StrContains(identity, "127.") == 0)
+    {
+        LogMessage("Refused IP ban of %s: everyone who joins through the tunnel has that address", identity);
+        return Plugin_Handled;
+    }
     if (!IsCheatBan(reason, command))
     {
         return Plugin_Continue;
@@ -859,6 +967,23 @@ public Action Cmd_Uncheater(int client, int args)
     {
         SaveFrogs();
     }
+    bool wasJailed = g_Jailed.Remove(id);
+    bool hadRevote = g_Revote.Remove(id);
+    if (wasJailed || hadRevote)
+    {
+        wasFrog = true;
+    }
+    // Someone stuck in spawn right now walks again, still a frog until they leave
+    // (same as any frog: this command only changes the lists).
+    char other[32];
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && g_Status[i] == Status_Jailed && GetClientAuthId(i, AuthId_SteamID64, other, sizeof(other)) && StrEqual(other, id))
+        {
+            g_Status[i] = Status_Frog;
+            Freeze(i, false);
+        }
+    }
     if (!g_Caught.Remove(id))
     {
         ReplyToCommand(client, wasFrog ? "%s não é mais sapo da votação." : "%s não está na lista do servidor.", id);
@@ -889,4 +1014,16 @@ public Action Cmd_Reload(int client, int args)
     LoadLists();
     ReplyToCommand(client, "TF2 Sentinel: %d, pegos aqui: %d", g_Sentinel.Size, g_Caught.Size);
     return Plugin_Handled;
+}
+
+// Everyone who joins through the playit tunnel arrives from 127.0.0.1, so an IP ban there
+// would lock the whole server out.
+bool BansEveryone(int client, int flags)
+{
+    if (!(flags & BANFLAG_IP) || (flags & BANFLAG_AUTHID))
+    {
+        return false;
+    }
+    char ip[32];
+    return GetClientIP(client, ip, sizeof(ip)) && StrContains(ip, "127.") == 0;
 }
