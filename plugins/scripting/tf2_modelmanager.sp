@@ -141,11 +141,11 @@ static const char g_sMenuCommands[][] =
     "em"
 };
 
+// No .dx80.vtx or .sw.vtx: TF2 has no DirectX 8 or software mode any more, and each file is
+// one more request on a first join (they are downloaded one at a time).
 static const char g_sModelCompanionExts[][] =
 {
-    ".dx80.vtx",
     ".dx90.vtx",
-    ".sw.vtx",
     ".vvd",
     ".phy"
 };
@@ -1000,7 +1000,10 @@ void ProcessModelDependencies(const char[] modelPath)
             PrecacheGeneric(line, true);
         }
 
-        AddFileToDownloadsTable(line);
+        if (StrContains(line, ".dx80.vtx", false) == -1 && StrContains(line, ".sw.vtx", false) == -1)
+        {
+            AddFileToDownloadsTable(line);
+        }
     }
 
     delete depFile;

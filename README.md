@@ -115,6 +115,10 @@ FastDL can also live on a Cloudflare R2 bucket, which is much faster for players
 machine: put the bucket's keys in `/srv/tf2/r2.env` (see `scripts/fastdl-r2.sh`), install rclone,
 point `TF2_FASTDL_URL` at the bucket's public URL and every deploy mirrors the files there.
 
+The site ([RedeEternal](https://github.com/holid4y/RedeEternal)) shows the server live. `eternal-status.timer`
+runs `scripts/status-r2.py` every minute: it queries the server and writes `status.js` to the bucket and
+to `/run/eternal-status/` for the local nginx. The address shown comes from `/srv/tf2/public-address`.
+
 ### Versus Saxton Hale
 
 VSH is [VSH Rewrite](https://github.com/redsunservers/VSH-Rewrite) 2.1.1.606 with

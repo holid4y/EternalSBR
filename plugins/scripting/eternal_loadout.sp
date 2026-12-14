@@ -178,7 +178,11 @@ void LoadAussie()
                 do
                 {
                     kv.GetString(NULL_STRING, value, sizeof(value));
-                    AddFileToDownloadsTable(value);
+                    // not used by any TF2 client today, and every file slows a first join
+                    if (StrContains(value, ".dx80.vtx") == -1 && StrContains(value, ".sw.vtx") == -1)
+                    {
+                        AddFileToDownloadsTable(value);
+                    }
                 }
                 while (kv.GotoNextKey(false));
                 kv.GoBack();

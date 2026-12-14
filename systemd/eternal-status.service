@@ -1,0 +1,11 @@
+[Unit]
+Description=RedeEternalBR status for the site
+After=tf2server.service
+
+[Service]
+Type=oneshot
+User=tf2server
+RuntimeDirectory=eternal-status
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 -I /srv/tf2/scripts/status-r2.py

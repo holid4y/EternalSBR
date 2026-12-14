@@ -25,5 +25,10 @@ export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
 export RCLONE_CONFIG_R2_ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
 export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
 
+if [[ ${1:-} == --only ]]; then
+    # one file, quietly (status.js every minute)
+    rclone copyto "$FASTDL/$2" "r2:$R2_BUCKET/$2" --header-upload "Cache-Control: no-cache"
+    exit 0
+fi
 rclone sync "$FASTDL" "r2:$R2_BUCKET" --fast-list --transfers 8 --checkers 16 --stats-one-line --stats 0 2>&1 | tail -3
 echo "r2: $(rclone size "r2:$R2_BUCKET" --json | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["count"], "files,", round(d["bytes"]/2**30, 2), "GiB")')"
