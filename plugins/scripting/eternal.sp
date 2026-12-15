@@ -81,6 +81,7 @@ float g_fLastScramble = -9999.0;
 int g_iMapVoteTries = 0;
 float g_fBotsSettleUntil = 0.0;   // after a bot is added or kicked, wait before counting again
 bool g_bDefender[MAXPLAYERS + 1];   // a bot we put on RED in MvM
+TFClassType g_ZiClass[MAXPLAYERS + 1];     // Zombie Infection: what each bot plays in this life
 ConVar g_cvInvaders;                // tf_mvm_max_invaders: robots the game keeps ready for the wave
 int g_iInvaders = -1;               // what we last set it to
 int g_iInvadersBase = 22;           // what the mission wants
@@ -153,6 +154,8 @@ public void OnPluginStart()
     HookEvent("player_death", Event_PlayerDeath);
     HookEvent("player_team", Event_PlayerTeam);
     HookEvent("player_spawn", Event_PlayerSpawn);
+    HookEvent("player_spawn", Event_ZiSpawn, EventHookMode_Pre);
+    HookEvent("teamplay_round_start", Event_ZiRoundStart);
     CreateTimer(2.0, Timer_VshStuckBots, _, TIMER_REPEAT);
     CreateTimer(30.0, Timer_AutoVote, _, TIMER_REPEAT);
     CreateTimer(12.0, Timer_StartHint, _, TIMER_REPEAT);
@@ -1485,6 +1488,11 @@ public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast
     {
         CreateTimer(1.0, Timer_VshCheckHumans, _, TIMER_FLAG_NO_MAPCHANGE);
     }
+    int victim = GetClientOfUserId(event.GetInt("userid"));
+    if (g_CurrentMode == Mode_ZI && victim != 0 && IsFakeClient(victim))
+    {
+        PickZiClass(victim, view_as<int>(TFTeam_Blue));   // whoever dies comes back as a zombie
+    }
     int attacker = GetClientOfUserId(event.GetInt("attacker"));
     if (attacker > 0 && g_iHeadsBefore[attacker] != -1)
     {
@@ -1518,6 +1526,7 @@ public void OnClientDisconnect(int client)
     g_iHeadsBefore[client] = -1;
     g_bGod[client] = false;
     g_bDefender[client] = false;
+    g_ZiClass[client] = TFClass_Unknown;
 }
 
 // !imortal: takes hits (knockback, effects) but no damage, never runs out of ammo and always crits. Spawning resets m_takedamage,
@@ -1821,6 +1830,101 @@ public void Frame_VshBotClass(int userid)
     static const TFClassType fighters[] = { TFClass_Scout, TFClass_Soldier, TFClass_Pyro, TFClass_DemoMan, TFClass_Heavy };
     TF2_SetPlayerClass(client, fighters[GetRandomInt(0, sizeof(fighters) - 1)], _, true);
     TF2_RegeneratePlayer(client);
+}
+
+// Zombie Infection: left alone, every bot joins as a Scout. The map's script gives a zombie its
+// weapons and abilities from the class it spawns with, so the class is set before the spawn. No
+// Engineer, Sniper or Spy: without an objective those bots wait around.
+void PickZiClass(int client, int team)
+{
+    static const TFClassType classes[] = { TFClass_Scout, TFClass_Soldier, TFClass_Pyro, TFClass_DemoMan, TFClass_Heavy, TFClass_Medic };
+    int count[sizeof(classes)], mates;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (i == client || !IsClientInGame(i) || GetClientTeam(i) != team)
+        {
+            continue;
+        }
+        mates++;
+        TFClassType cls = IsFakeClient(i) ? g_ZiClass[i] : TF2_GetPlayerClass(i);
+        for (int k = 0; k < sizeof(classes); k++)
+        {
+            if (classes[k] == cls)
+            {
+                count[k]++;
+            }
+        }
+    }
+    int best = -1, ties;
+    for (int k = 0; k < sizeof(classes); k++)
+    {
+        if (classes[k] == TFClass_Medic && (mates < 3 || count[k] > 0))
+        {
+            continue;
+        }
+        if (best == -1 || count[k] < count[best])
+        {
+            best = k;
+            ties = 1;
+        }
+        else if (count[k] == count[best] && GetRandomInt(1, ++ties) == 1)
+        {
+            best = k;
+        }
+    }
+    g_ZiClass[client] = classes[best];
+    SetEntProp(client, Prop_Send, "m_iDesiredPlayerClass", classes[best]);
+}
+
+public Action Event_ZiSpawn(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (g_CurrentMode != Mode_ZI || client == 0 || !IsFakeClient(client) || GetClientTeam(client) < 2 || g_ZiClass[client] != TFClass_Unknown)
+    {
+        return Plugin_Continue;
+    }
+    PickZiClass(client, GetClientTeam(client));
+    RequestFrame(Frame_ZiClass, GetClientUserId(client));
+    return Plugin_Continue;
+}
+
+// Only survivors are spawned again: they are still getting ready.
+public void Frame_ZiClass(int userid)
+{
+    int client = GetClientOfUserId(userid);
+    if (client != 0 && IsPlayerAlive(client) && GetClientTeam(client) == view_as<int>(TFTeam_Red) && TF2_GetPlayerClass(client) != g_ZiClass[client])
+    {
+        TF2_RespawnPlayer(client);
+    }
+}
+
+public void Event_ZiRoundStart(Event event, const char[] name, bool dontBroadcast)
+{
+    if (g_CurrentMode == Mode_ZI)
+    {
+        CreateTimer(1.0, Timer_ZiRoundStart, _, TIMER_FLAG_NO_MAPCHANGE);
+    }
+}
+
+// The bots come out of the last round with zombie picks: a new team of survivors.
+public Action Timer_ZiRoundStart(Handle timer)
+{
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && IsFakeClient(i))
+        {
+            g_ZiClass[i] = TFClass_Unknown;
+        }
+    }
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (IsClientInGame(i) && IsFakeClient(i) && IsPlayerAlive(i) && GetClientTeam(i) == view_as<int>(TFTeam_Red))
+        {
+            PickZiClass(i, view_as<int>(TFTeam_Red));
+            Frame_ZiClass(GetClientUserId(i));
+        }
+    }
+    return Plugin_Stop;
 }
 
 // Some VSH maps had their nav built with the spawn doors shut, so bots can't path out of spawn.
