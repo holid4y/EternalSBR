@@ -80,6 +80,11 @@ static const char g_sAliases[][][] = {
 float g_fLastScramble = -9999.0;
 int g_iMapVoteTries = 0;
 float g_fBotsSettleUntil = 0.0;   // after a bot is added or kicked, wait before counting again
+bool g_bDefender[MAXPLAYERS + 1];   // a bot we put on RED in MvM
+ConVar g_cvInvaders;                // tf_mvm_max_invaders: robots the game keeps ready for the wave
+int g_iInvaders = -1;               // what we last set it to
+int g_iInvadersBase = 22;           // what the mission wants
+float g_fNextRefill = 0.0;
 int g_iHeadsBefore[MAXPLAYERS + 1] = { -1, ... };   // Eyelander heads before a killing swing on a robot
 int g_iCountdown = 0;             // seconds left before !start readies RED
 Handle g_hHud = null;
@@ -158,6 +163,7 @@ public void OnPluginStart()
     AutoExecConfig(true, "eternal");
 
     g_cvBotQuota = FindConVar("tf_bot_quota");
+    g_cvInvaders = FindConVar("tf_mvm_max_invaders");
 
     RegConsoleCmd("sm_mode", Cmd_Mode, "Abre uma votação para trocar entre vanilla e MvM.");
     RegConsoleCmd("sm_modo", Cmd_Mode, "Abre uma votação para trocar entre vanilla e MvM.");
@@ -207,7 +213,10 @@ public void OnPluginStart()
         g_CurrentMode = ModeOfMap(map);
         if (g_CurrentMode == Mode_MvM)
         {
-            CreateTimer(3.0, Timer_MvMBots, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                g_bDefender[i] = IsClientInGame(i) && IsFakeClient(i) && GetClientTeam(i) == 2;
+            }
         }
     }
 }
@@ -357,6 +366,7 @@ public void OnMapStart()
     AddMissionDownloads();
     g_iCountdown = 0;
     g_fBotsSettleUntil = 0.0;
+    g_fNextRefill = 0.0;
     char map[PLATFORM_MAX_PATH];
     GetCurrentMap(map, sizeof(map));
     g_CurrentMode = ModeOfMap(map);
@@ -490,6 +500,8 @@ public Action Timer_MvMBots(Handle timer)
     {
         return Plugin_Stop;
     }
+    bool between = GameRules_GetRoundState() == RoundState_BetweenRounds;
+    KeepRobotsReady(between);
     if (GetGameTime() < g_fBotsSettleUntil)
     {
         return Plugin_Continue;
@@ -553,8 +565,13 @@ public Action Timer_MvMBots(Handle timer)
     {
         char cls[16];
         MvMNeededClass(cls, sizeof(cls));
-        ServerCommand("tf_bot_add 1 %s red", cls);
-        g_fBotsSettleUntil = GetGameTime() + 6.0;
+        // without noquota the game raises tf_bot_quota for each bot and starts filling the teams itself
+        ServerCommand("tf_bot_add 1 %s red noquota", cls);
+        g_fBotsSettleUntil = GetGameTime() + (between ? 2.5 : 6.0);
+    }
+    else if (between && redBots == want && SwapRepeatedClass())
+    {
+        g_fBotsSettleUntil = GetGameTime() + 2.5;
     }
     else if (spare != 0 && redBots <= want)
     {
@@ -569,9 +586,75 @@ public Action Timer_MvMBots(Handle timer)
     return Plugin_Continue;
 }
 
+// Robots for the wave come from bots waiting as spectators, and they share the 32 slots with everyone.
+void KeepRobotsReady(bool between)
+{
+    int others = 0, robots = 0, used = 0;
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (!IsClientConnected(i))
+        {
+            continue;
+        }
+        used++;
+        if (!IsFakeClient(i))
+        {
+            if (!IsClientInGame(i) || GetClientTeam(i) != 2)
+            {
+                others++;
+            }
+        }
+        else if (IsClientInGame(i) && !IsClientSourceTV(i) && GetClientTeam(i) != 2)
+        {
+            if (g_bDefender[i])
+            {
+                // The game takes RED's bots out when a wave is lost, and they'd sit on a slot for good.
+                KickClient(i, "Fim da wave");
+                used--;
+            }
+            else
+            {
+                robots++;
+            }
+        }
+    }
+    if (g_cvInvaders == null || used == robots)
+    {
+        return;
+    }
+    if (g_cvInvaders.IntValue != g_iInvaders)
+    {
+        g_iInvadersBase = g_cvInvaders.IntValue;
+    }
+
+    // RED's 6, the people on BLU and one slot for whoever joins next come first.
+    int want = MaxClients - 6 - others - 1;
+    if (want > g_iInvadersBase)
+    {
+        want = g_iInvadersBase;
+    }
+    if (want < 8)
+    {
+        want = 8;
+    }
+    bool missing = robots < (between ? want : want / 2) && used + want - robots <= MaxClients;
+    bool full = used >= MaxClients && want < g_cvInvaders.IntValue;
+    if ((missing || full || (between && want != g_cvInvaders.IntValue)) && GetGameTime() >= g_fNextRefill)
+    {
+        // sigsegv fills the pool up, or trims it, whenever this changes
+        g_fNextRefill = GetGameTime() + 10.0;
+        if (g_cvInvaders.IntValue == want)
+        {
+            g_cvInvaders.IntValue = want - 1;
+        }
+        g_cvInvaders.IntValue = want;
+    }
+    g_iInvaders = g_cvInvaders.IntValue;
+}
+
 // RED in MvM: one of each role first, at most one medic, engineer and sniper, no spy.
 static const char g_sMvMClassName[][] = { "", "scout", "sniper", "soldier", "demoman", "medic", "heavyweapons", "pyro", "spy", "engineer" };
-static const TFClassType g_MvMOrder[] = { TFClass_Soldier, TFClass_Heavy, TFClass_Engineer, TFClass_Medic, TFClass_DemoMan, TFClass_Pyro, TFClass_Scout, TFClass_Sniper };
+static const TFClassType g_MvMOrder[] = { TFClass_Heavy, TFClass_Medic, TFClass_Soldier, TFClass_Engineer, TFClass_DemoMan, TFClass_Pyro, TFClass_Scout, TFClass_Sniper };
 
 int MvMClassCap(TFClassType cls)
 {
@@ -594,6 +677,28 @@ int RedClassCount(TFClassType cls)
         }
     }
     return n;
+}
+
+// Between waves, a bot that repeats a class becomes one the team doesn't have.
+bool SwapRepeatedClass()
+{
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (!IsClientInGame(i) || !IsFakeClient(i) || GetClientTeam(i) != 2 || RedClassCount(TF2_GetPlayerClass(i)) < 2)
+        {
+            continue;
+        }
+        for (int k = 0; k < sizeof(g_MvMOrder); k++)
+        {
+            if (RedClassCount(g_MvMOrder[k]) == 0)
+            {
+                TF2_SetPlayerClass(i, g_MvMOrder[k]);
+                TF2_RespawnPlayer(i);
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 void MvMNeededClass(char[] name, int len)
@@ -1412,6 +1517,7 @@ public void OnClientDisconnect(int client)
 {
     g_iHeadsBefore[client] = -1;
     g_bGod[client] = false;
+    g_bDefender[client] = false;
 }
 
 // !imortal: takes hits (knockback, effects) but no damage, never runs out of ammo and always crits. Spawning resets m_takedamage,
@@ -1674,6 +1780,10 @@ public Action Cmd_TimeLeft(int client, int args)
 public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
 {
     int client = GetClientOfUserId(event.GetInt("userid"));
+    if (g_CurrentMode == Mode_MvM && client != 0 && IsFakeClient(client) && event.GetInt("team") == 2)
+    {
+        g_bDefender[client] = true;
+    }
     if (g_CurrentMode != Mode_VSH || client == 0 || IsFakeClient(client) || event.GetBool("disconnect") || event.GetInt("team") < 2)
     {
         return;

@@ -104,6 +104,19 @@ Cookie g_Cookie[10];
 int g_Weapon[MAXPLAYERS + 1][10][SLOTS];
 int g_Cosmetic[MAXPLAYERS + 1][10][COSMETICS];
 
+// MvM: upgrades bought on weapons from !items. The game takes those weapons away on every respawn and
+// ours comes back as a new one, so what was bought is kept here and put back. As in the game, a lost
+// wave goes back to what people had when it started.
+enum struct Bought
+{
+    int n;
+    int id[20];
+    float value[20];
+}
+StringMap g_Bought;        // "steamid class item" -> Bought
+StringMap g_WaveStart;     // the same when the wave started
+int g_iWave;
+
 // What the open item menu is showing.
 int g_MenuSlot[MAXPLAYERS + 1];          // 0..SLOTS-1 weapons, SLOTS = cosmetics, -1 = search
 char g_MenuSearch[MAXPLAYERS + 1][64];
@@ -132,6 +145,129 @@ bool IsPunished(int client)
 public void OnMapStart()
 {
     LoadAussie();
+    delete g_Bought;
+    delete g_WaveStart;
+    g_Bought = new StringMap();
+    g_WaveStart = new StringMap();
+    g_iWave = 0;
+    if (GameRules_GetProp("m_bPlayingMannVsMachine"))
+    {
+        CreateTimer(1.0, Timer_Bought, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+    }
+}
+
+bool BoughtKey(int client, int cls, int def, char[] key, int len)
+{
+    char id[32];
+    if (!GetClientAuthId(client, AuthId_Steam2, id, sizeof(id)))
+    {
+        return false;
+    }
+    Format(key, len, "%s %d %d", id, cls, def);
+    return true;
+}
+
+// The looks the loadout itself puts on a weapon (ApplyWeaponFx).
+bool IsFxAttribute(int id)
+{
+    return id == 134 || id == 542 || id == 2013 || id == 2014 || id == 2022 || id == 2025 || id == 2027;
+}
+
+public Action Timer_Bought(Handle timer)
+{
+    // not between the end of a lost wave and the respawn: they still hold what they bought in it
+    RoundState state = GameRules_GetRoundState();
+    if (state != RoundState_RoundRunning && state != RoundState_BetweenRounds)
+    {
+        return Plugin_Continue;
+    }
+    Item item;
+    char key[64];
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (!IsClientInGame(i) || IsFakeClient(i) || !IsPlayerAlive(i) || GetClientTeam(i) != 2)
+        {
+            continue;
+        }
+        int cls = view_as<int>(TF2_GetPlayerClass(i));
+        for (int s = 0; s < SLOTS; s++)
+        {
+            if (!GetItem(g_Weapon[i][cls][s], item))
+            {
+                continue;
+            }
+            int ent = TF2Util_GetPlayerLoadoutEntity(i, g_LoadoutSlot[s]);
+            if (ent == -1 || GetEntProp(ent, Prop_Send, "m_iItemDefinitionIndex") != item.def || !BoughtKey(i, cls, item.def, key, sizeof(key)))
+            {
+                continue;
+            }
+            Bought up;
+            int ids[20];
+            int n = TF2Attrib_ListDefIndices(ent, ids, sizeof(ids));
+            for (int a = 0; a < n && a < sizeof(ids); a++)
+            {
+                Address attrib = TF2Attrib_GetByDefIndex(ent, ids[a]);
+                if (attrib != Address_Null && !IsFxAttribute(ids[a]))
+                {
+                    up.id[up.n] = ids[a];
+                    up.value[up.n++] = TF2Attrib_GetValue(attrib);
+                }
+            }
+            g_Bought.SetArray(key, up, sizeof(up));
+        }
+    }
+    return Plugin_Continue;
+}
+
+void PutBackUpgrades(int client, int cls, int def, int ent)
+{
+    char key[64];
+    Bought up;
+    if (!GameRules_GetProp("m_bPlayingMannVsMachine") || GetClientTeam(client) != 2
+        || !BoughtKey(client, cls, def, key, sizeof(key)) || !g_Bought.GetArray(key, up, sizeof(up)) || up.n == 0)
+    {
+        return;
+    }
+    for (int i = 0; i < up.n; i++)
+    {
+        TF2Attrib_SetByDefIndex(ent, up.id[i], up.value[i]);
+    }
+    TF2Attrib_ClearCache(ent);
+    if (HasEntProp(ent, Prop_Send, "m_iClip1") && GetEntProp(ent, Prop_Send, "m_iClip1") > 0)
+    {
+        SetEntProp(ent, Prop_Send, "m_iClip1", TF2Util_GetWeaponMaxClip(ent));
+    }
+}
+
+int CurrentWave()
+{
+    int res = FindEntityByClassname(-1, "tf_objective_resource");
+    return res == -1 ? 0 : GetEntProp(res, Prop_Send, "m_nMannVsMachineWaveCount");
+}
+
+public void Event_WaveBegin(Event event, const char[] name, bool dontBroadcast)
+{
+    Timer_Bought(null);
+    delete g_WaveStart;
+    g_WaveStart = g_Bought.Clone();
+    g_iWave = CurrentWave();
+}
+
+public void Event_WaveFailed(Event event, const char[] name, bool dontBroadcast)
+{
+    delete g_Bought;
+    g_Bought = g_WaveStart.Clone();
+}
+
+public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
+{
+    // the mission started over, and so did everyone's money
+    if (g_iWave > 0 && CurrentWave() < g_iWave)
+    {
+        g_Bought.Clear();
+        g_WaveStart.Clear();
+        g_iWave = 0;
+    }
 }
 
 void LoadAussie()
@@ -399,6 +535,9 @@ public void OnPluginStart()
     }
 
     HookEvent("post_inventory_application", Event_Inventory, EventHookMode_Post);
+    HookEvent("mvm_begin_wave", Event_WaveBegin);
+    HookEvent("mvm_wave_failed", Event_WaveFailed);
+    HookEvent("teamplay_round_start", Event_RoundStart);
     HookEvent("player_death", Event_DeathAussie);
     for (int i = 1; i <= MaxClients; i++)
     {
@@ -864,10 +1003,12 @@ int GiveWeapon(int client, int cls, int slot, Item item, bool &changed)
     {
         TF2Util_EquipPlayerWearable(client, ent);
         TF2Util_SetWearableAlwaysValid(ent, true);
+        PutBackUpgrades(client, cls, item.def, ent);
         return ent;
     }
 
     EquipPlayerWeapon(client, ent);
+    PutBackUpgrades(client, cls, item.def, ent);
     int ammo = GetEntProp(ent, Prop_Send, "m_iPrimaryAmmoType");
     if (ammo > 0)
     {

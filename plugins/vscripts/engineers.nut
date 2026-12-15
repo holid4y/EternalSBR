@@ -28,6 +28,8 @@
 	assigned = {},              // player entindex -> {team, key, area, pos}
 	noBuild = [],
 	mid = null,                 // contested area for maps without points, carts or flags
+	rally = null,               // MvM: where RED's bots wait for the robots
+	front = null,               // MvM: what RED's first engineer holds on maps without gates
 	hasObjectives = false,
 	humans = {},                // team -> [[pos, weight]]: sentries real engineers kept (demos.tf)
 	humanKit = {},              // "D"/"E"/"X" + team -> [[pos, weight]]: their dispensers and teleporters
@@ -86,7 +88,7 @@ function AtlasEngi::Init()
 	for (local e; e = Entities.FindByName(null, "atlas_engi_think");) e.Kill();
 	job = null; queue = []; adj = {}; center = {}; byId = {};
 	dist = {}; spawnSig = {}; spots = {}; objectives = {}; objSig = "";
-	assigned = {}; arranged = {}; mid = null;
+	assigned = {}; arranged = {}; mid = null; rally = null; front = null;
 	stats = { traces = 0, slices = 0 };
 
 	if (NavMesh.GetNavAreaCount() == 0) { Log("no nav mesh, engineers keep default placement"); return; }
@@ -313,19 +315,18 @@ function AtlasEngi::DijkstraJob(team, sources)
 	SaveCache();
 }
 
-// The area both teams reach at about the same time, on the shortest spawn-to-spawn route.
-function AtlasEngi::Middle()
+// A point on the shortest spawn-to-spawn route. share is how much of it RED walks: at 0.5 both teams
+// get there at about the same time.
+function AtlasEngi::Middle(share)
 {
 	local best = null, bestCost = 1e12, dR = dist[RED], dB = dist[BLU];
 	foreach (id, r in dR) {
 		if (!(id in dB) || byId[id].HasAttributeTF(ATTR_SPAWN)) continue;
 		local b = dB[id];
-		local cost = r + b + 2.0 * fabs(r - b);
+		local cost = r + b + 4.0 * fabs(r * (1.0 - share) - b * share);
 		if (cost < bestCost) { bestCost = cost; best = id; }
 	}
-	if (best == null) return null;
-	Log("no objective entities, holding the middle at " + center[best]);
-	return center[best];
+	return best == null ? null : center[best];
 }
 
 // ---------------------------------------------------------------- scoring
@@ -681,22 +682,32 @@ function AtlasEngi::Apply(p, rec, team)
 	if (here != null && p.GetHomeArea() != here) p.SetHomeArea(here);
 }
 
-// RED's best spot for the objective in play, for SourceMod: in MvM the other RED bots hold there
-// until the robots leave their spawn (eternal_mvmred).
-function AtlasEngi::MarkDefence(pos)
+// Spots for SourceMod (eternal_mvmred). In MvM the other RED bots wait at atlas_rally_red while no robot
+// is out. atlas_defend_red, the best spot for the objective in play, is for maps where that isn't known.
+function AtlasEngi::Mark(name, pos)
 {
-	local m = Entities.FindByName(null, "atlas_defend_red");
-	if (m == null) SpawnEntityFromTable("info_target", { targetname = "atlas_defend_red", origin = pos });
+	local m = Entities.FindByName(null, name);
+	if (m == null) SpawnEntityFromTable("info_target", { targetname = name, origin = pos });
 	else if ((m.GetOrigin() - pos).Length() > 1.0) m.SetAbsOrigin(pos);
+}
+
+function AtlasEngi::IsMvM()
+{
+	local rules = Entities.FindByClassname(null, "tf_gamerules");
+	return rules != null && NetProps.GetPropBool(rules, "m_bPlayingMannVsMachine");
 }
 
 function AtlasEngi::Assign()
 {
+	if (RED in dist && BLU in dist && IsMvM()) {
+		if (rally == null) rally = Middle(0.65);
+		if (rally != null) Mark("atlas_rally_red", rally);
+	}
 	foreach (team in [RED, BLU]) {
 		local objs = objectives[team];
 		if (objs.len() == 0) continue;
 		if (team == RED && objs[0].key in spots && spots[objs[0].key].len() > 0)
-			MarkDefence(spots[objs[0].key][0].pos);
+			Mark("atlas_defend_red", spots[objs[0].key][0].pos);
 		local engs = Engineers(team);
 		local taken = [];
 		// engineers already placed for a still-valid objective keep their spot
@@ -761,6 +772,8 @@ function AtlasEngi::Plan()
 			queue.append(["dist", team, sp]);
 			spots = {};
 			mid = null;
+			rally = null;
+			front = null;
 			SaveCache();
 		}
 		sig += team + ":" + s + ";";
@@ -768,12 +781,23 @@ function AtlasEngi::Plan()
 	}
 	// dm/tow/vsh and any map without points, carts or flags: hold the middle
 	if (!hasObjectives && RED in dist && BLU in dist) {
-		if (mid == null) mid = Middle();
+		if (mid == null) {
+			mid = Middle(0.5);
+			if (mid != null) Log("no objective entities, holding the middle at " + mid);
+		}
 		if (mid != null)
 			foreach (team in [RED, BLU]) {
 				objs[team].append({ key = "mid" + team, pos = mid, mode = "defend" });
 				sig += "mid" + team + ";";
 			}
+	}
+	// the hatch is the last stand, so the first engineer meets the robots halfway
+	if (RED in dist && BLU in dist && objs[RED].len() > 0 && objs[RED][0].key.find("hatch") == 0) {
+		if (front == null) front = Middle(0.5);
+		if (front != null) {
+			objs[RED].insert(0, { key = "front", pos = front, mode = "defend" });
+			sig += "front;";
+		}
 	}
 	objectives = objs;
 	if (sig == objSig) return;
