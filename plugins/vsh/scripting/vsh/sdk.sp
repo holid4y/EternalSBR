@@ -19,6 +19,7 @@ static Handle g_hSDKTossJarThink;
 int g_iOffsetFuseTime = -1;
 
 static int g_iHookIdGiveNamedItem[MAXPLAYERS];
+static int g_iHookIdGetMaxHealth[MAXPLAYERS];
 
 void SDK_Init()
 {
@@ -254,7 +255,18 @@ void SDK_HookGetCaptureValueForPlayer(DHookCallback callback)
 void SDK_HookGetMaxHealth(int iClient)
 {
 	if (g_hHookGetMaxHealth)
-		DHookEntity(g_hHookGetMaxHealth, false, iClient);
+		g_iHookIdGetMaxHealth[iClient] = DHookEntity(g_hHookGetMaxHealth, false, iClient);
+}
+
+// SourceMod reloads changed plugins during a map change, with the players still in. A hook left on them
+// loses its callback and crashes the server on the next GetMaxHealth.
+void SDK_UnhookGetMaxHealth(int iClient)
+{
+	if (g_iHookIdGetMaxHealth[iClient])
+	{
+		DHookRemoveHookID(g_iHookIdGetMaxHealth[iClient]);
+		g_iHookIdGetMaxHealth[iClient] = 0;
+	}
 }
 
 void SDK_AlwaysTransmitEntity(int iEntity)

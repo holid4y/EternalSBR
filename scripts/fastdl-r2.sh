@@ -30,5 +30,13 @@ if [[ ${1:-} == --only ]]; then
     rclone copyto "$FASTDL/$2" "r2:$R2_BUCKET/$2" --header-upload "Cache-Control: no-cache"
     exit 0
 fi
-rclone sync "$FASTDL" "r2:$R2_BUCKET" --fast-list --transfers 8 --checkers 16 --stats-one-line --stats 0 2>&1 | tail -3
+# New files first, then the Eternal Sync list that names them, and only then the deletions: a player
+# in the middle of an install never reads a list with files that aren't there.
+LIST=eternal-sync.json
+opts=(--exclude "/$LIST" --exclude /status.js --exclude "/.eternal-sync-cache.json" --fast-list --transfers 8 --checkers 16 --stats-one-line --stats 0)
+rclone copy "$FASTDL" "r2:$R2_BUCKET" "${opts[@]}"
+if [[ -f $FASTDL/$LIST ]]; then
+    rclone copyto "$FASTDL/$LIST" "r2:$R2_BUCKET/$LIST" --header-upload "Cache-Control: no-cache"
+fi
+rclone sync "$FASTDL" "r2:$R2_BUCKET" "${opts[@]}"
 echo "r2: $(rclone size "r2:$R2_BUCKET" --json | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["count"], "files,", round(d["bytes"]/2**30, 2), "GiB")')"

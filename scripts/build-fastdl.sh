@@ -4,8 +4,8 @@
 # Only new or changed files get compressed again. The folder is served over HTTPS
 # (Cloudflare R2, see fastdl-r2.sh), and sv_downloadurl points there.
 #
-# eternal-content.json lists every file with its real size: the Eternal launcher downloads
-# them all before joining a server tagged "eternalpack", into the game's download folder.
+# Then the Eternal Sync kit lists the folder, for players who install everything from the launcher
+# (https://github.com/holid4y/EternalTF2Launcher/tree/main/eternal-sync).
 #
 #   build-fastdl.sh            update
 #   build-fastdl.sh --clean    also delete files that no longer exist in the game
@@ -18,13 +18,12 @@ STOCK="$ROOT/stock-maps.list"
 clean=0; [[ ${1:-} == --clean ]] && clean=1
 
 mkdir -p "$OUT"
-declare -A keep=() size=()
+declare -A keep=()
 made=0
 
 add() {   # add <file> <path relative to tf/>
     local src=$1 rel=$2 dst="$OUT/$2.bz2"
     keep["$rel.bz2"]=1
-    size["$rel"]=$(stat -c %s "$src")
     if [[ ! -f $dst || $src -nt $dst ]]; then
         mkdir -p "$(dirname "$dst")"
         nice -n 15 bzip2 -9 -c "$src" > "$dst.tmp" && mv "$dst.tmp" "$dst"
@@ -57,14 +56,8 @@ if (( clean )); then
     find "$OUT" -type d -empty -delete
 fi
 
-{
-    printf '{"version":1,"files":['
-    sep=""
-    for rel in "${!size[@]}"; do
-        printf '%s{"path":"%s","size":%s}' "$sep" "$rel" "${size[$rel]}"
-        sep=","
-    done
-    printf ']}\n'
-} > "$OUT/eternal-content.json.tmp" && mv "$OUT/eternal-content.json.tmp" "$OUT/eternal-content.json"
-
 echo "fastdl: ${#keep[@]} files, $made compressed now, $removed removed ($(du -sh "$OUT" | cut -f1))"
+
+if [[ -f $ROOT/eternal-sync/eternal-sync.py ]]; then
+    nice -n 15 python3 -I "$ROOT/eternal-sync/eternal-sync.py" "$OUT" --name RedeEternalBR
+fi

@@ -76,4 +76,8 @@
     {
         "chat"      "{gold}[RedeEternalBR] {default}Chama a galera: {skyblue}connect jogar.redeeternal.com.br:5358{default}"
     }
+    "20"
+    {
+        "chat"      "{gold}[RedeEternalBR] {default}Instale todos os mapas, modelos e sons antes de entrar com o {orange}Eternal Sync{default}: {skyblue}!sync{default}"
+    }
 }

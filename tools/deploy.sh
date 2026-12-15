@@ -11,6 +11,9 @@ GAME_USER=${GAME_USER:-tf2server}
 rsync -rlt --delete --chmod=D750,F640 --rsync-path="sudo -n -u $GAME_USER rsync" \
     --exclude .git --exclude build --exclude tools/.venv --exclude tools/deploy.env \
     ./ "$SERVER:$SERVER_ROOT/repo/"
+if [[ -n ${SYNC_KIT:-} ]]; then
+    rsync -rlt --delete --chmod=D750,F640 --rsync-path="sudo -n -u $GAME_USER rsync" "$SYNC_KIT/" "$SERVER:$SERVER_ROOT/eternal-sync/"
+fi
 ssh "$SERVER" "cd / && sudo -n -u $GAME_USER bash $SERVER_ROOT/repo/scripts/install.sh"
 
 # TF2 Sentinel list for eternal_sentinel: exported here, copied straight to the server.
@@ -21,10 +24,11 @@ if [[ -n ${SENTINEL_JSON:-} ]]; then
         "$SERVER:$GAME_DIR/tf/addons/sourcemod/data/eternal/sentinel.txt"
 fi
 
-# Community MvM missions (tools/mvm-missions.py); FastDL then picks up their assets.
+# Community MvM missions (tools/mvm-missions.py).
 if [[ -d build/missions ]]; then
     rsync -rt --chmod=D755,F644 --rsync-path="sudo -n -u $GAME_USER rsync" build/missions/ \
         "$SERVER:$GAME_DIR/tf/custom/eternal_mvm/"
-    ssh "$SERVER" "cd / && sudo -n -u $GAME_USER bash $SERVER_ROOT/scripts/build-fastdl.sh --clean" | tail -1
-    ssh "$SERVER" "cd / && sudo -n -u $GAME_USER bash $SERVER_ROOT/scripts/fastdl-r2.sh" | tail -2
 fi
+
+ssh "$SERVER" "cd / && sudo -n -u $GAME_USER bash $SERVER_ROOT/scripts/build-fastdl.sh --clean" | tail -2
+ssh "$SERVER" "cd / && sudo -n -u $GAME_USER bash $SERVER_ROOT/scripts/fastdl-r2.sh" | tail -2

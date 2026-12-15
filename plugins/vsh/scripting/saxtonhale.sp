@@ -879,6 +879,8 @@ public void OnPluginEnd()
 			StopSound(iClient, SNDCHAN_STATIC, g_sBossMusic);
 		
 		RemoveClientGlowEnt(iClient);
+		SDK_UnhookGetMaxHealth(iClient);
+		SDK_UnhookGiveNamedItem(iClient);
 	}
 	
 	CustomMelee_OnPluginEnd();
@@ -1456,6 +1458,7 @@ public void OnClientPostAdminCheck(int iClient)
 
 public void OnClientDisconnect(int iClient)
 {
+	SDK_UnhookGetMaxHealth(iClient);
 	SaxtonHaleBase boss = SaxtonHaleBase(iClient);
 	
 	if (boss.bValid)

@@ -1307,6 +1307,8 @@ public Action Cmd_Commands(int client, int args)
     menu.AddItem("sm_motd", "Boas-vindas e regras (!regras)");
     menu.AddItem("sm_idade", "Sprays e placas +18: mudar sua resposta (!idade)");
     menu.AddItem("sm_launcher", "Baixar o launcher Eternal (!eternal)");
+    if (CommandExists("sm_sync"))
+        menu.AddItem("sm_sync", "Instalar tudo antes de entrar: Eternal Sync (!sync)");
     menu.Display(client, 30);
     return Plugin_Handled;
 }

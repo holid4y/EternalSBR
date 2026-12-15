@@ -93,7 +93,8 @@ The server lives in `/srv/tf2` and runs as the `tf2server` user:
 ```
 /srv/tf2/server        the game (SteamCMD app 232250, 32-bit srcds, SourceMod 1.12)
 /srv/tf2/scripts       copied from scripts/
-/srv/tf2/fastdl        bz2 files for clients, made by build-fastdl.sh
+/srv/tf2/fastdl        files for clients and the Eternal Sync list, made by build-fastdl.sh
+/srv/tf2/eternal-sync  the Eternal Sync kit, sent by tools/deploy.sh
 /srv/tf2/tf2server.env GSLT, FastDL URL and passwords (mode 600, never in git)
 ```
 
@@ -113,6 +114,10 @@ TF2_SV_PASSWORD=""
 FastDL can also live on a Cloudflare R2 bucket, which is much faster for players than this
 machine: put the bucket's keys in `/srv/tf2/r2.env` (see `scripts/fastdl-r2.sh`), install rclone,
 point `TF2_FASTDL_URL` at the bucket's public URL and every deploy mirrors the files there.
+
+The server is compatible with [Eternal Sync](https://github.com/holid4y/EternalTF2Launcher/tree/main/eternal-sync):
+the launcher installs every map, model and sound before the player joins. Set `SYNC_KIT` in
+`tools/deploy.env` to that folder. Deploys then compile the plugin and publish the file list with the FastDL.
 
 The site (`docs/` in [EternalTF2Launcher](https://github.com/holid4y/EternalTF2Launcher)) shows the server live. `eternal-status.timer`
 runs `scripts/status-r2.py` every minute: it queries the server and writes `status.js` to the bucket and
