@@ -1,0 +1,19 @@
+"Phrases"
+{
+	"Advert"
+	{
+		"en"	"This server is compatible with Eternal Sync: install every map, model and sound before you join. Type !sync."
+		"pt"	"Este servidor é compatível com o Eternal Sync: instale todos os mapas, modelos e sons antes de entrar. Digite !sync."
+	}
+	"About"
+	{
+		"en"	"The Eternal launcher installs everything this server needs, checks each file and puts you straight in the match, with no download screen on map changes."
+		"pt"	"O Eternal Launcher instala tudo o que este servidor precisa, valida cada arquivo e te coloca direto na partida, sem tela de download na troca de mapa."
+	}
+	"Get it"
+	{
+		"#format"	"{1:s}"
+		"en"	"Free for Windows and Linux: {1}"
+		"pt"	"Grátis para Windows e Linux: {1}"
+	}
+}

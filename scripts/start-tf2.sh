@@ -40,8 +40,11 @@ if [[ -f "$RUN_DIR/next-mode" ]]; then
     rm -f "$RUN_DIR/next-mode"
 fi
 case $mode in
-    mvm) TF2_MAP="${TF2_MAP_MVM:-$(grep -m1 -E '^mvm_' "$GAME_ROOT/tf/cfg/mapcycle_mvm.txt")}" ;;
-    *)   TF2_MAP="${TF2_MAP:-cp_badlands}" ;;
+    mvm)      TF2_MAP="${TF2_MAP_MVM:-$(grep -m1 -E '^mvm_' "$GAME_ROOT/tf/cfg/mapcycle_mvm.txt")}" ;;
+    vsh)      TF2_MAP="${TF2_MAP_VSH:-$(grep -m1 -E '^[a-z]' "$GAME_ROOT/tf/cfg/mapcycle_vsh.txt")}" ;;
+    zi)       TF2_MAP="${TF2_MAP_ZI:-$(grep -m1 -E '^zi_' "$GAME_ROOT/tf/cfg/mapcycle_zi.txt")}" ;;
+    medieval) TF2_MAP="${TF2_MAP_MEDIEVAL:-$(grep -m1 -E '^[a-z]' "$GAME_ROOT/tf/cfg/mapcycle_medieval.txt")}" ;;
+    *)        TF2_MAP="${TF2_MAP:-cp_badlands}" ;;
 esac
 
 args=()
@@ -72,7 +75,10 @@ exec 0<> "$CONSOLE_FIFO"
 cmd=(./srcds_run -game tf -console -norestart -insecure -ip "$TF2_IP" -port "$TF2_PORT"
      -enablefakeip -condebug +sv_use_steam_networking 1 +sv_lan 0
      +maxplayers "$TF2_MAXPLAYERS" +map "$TF2_MAP" "${args[@]}")
-[[ -n $TF2_EXTRA_ARGS ]] && cmd+=($TF2_EXTRA_ARGS)
+if [[ -n $TF2_EXTRA_ARGS ]]; then
+    read -r -a extra <<< "$TF2_EXTRA_ARGS"
+    cmd+=("${extra[@]}")
+fi
 
 log "starting $mode on $TF2_MAP, $TF2_MAXPLAYERS slots"
 printf -v line '%q ' "${cmd[@]}"

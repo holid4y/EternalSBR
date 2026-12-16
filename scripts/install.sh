@@ -27,13 +27,6 @@ VSH="$REPO/plugins/vsh"
     || { cat "$build/saxtonhale.log" >&2; exit 1; }
 install -Dm644 -t "$SM/configs/vsh" "$VSH"/configs/vsh/*.cfg
 install -Dm644 -t "$SM/gamedata" "$VSH"/gamedata/vsh.txt
-# Eternal Sync kit (tools/deploy.sh sends it when SYNC_KIT is set).
-KIT="$ROOT/eternal-sync/addons/sourcemod"
-if [[ -d $KIT ]]; then
-    "$SPCOMP" -i"$SM/scripting/include" "$KIT/scripting/eternal_sync.sp" -o"$build/eternal_sync.smx" >"$build/eternal_sync.log" 2>&1 \
-        || { cat "$build/eternal_sync.log" >&2; exit 1; }
-    install -Dm644 -t "$SM/translations" "$KIT"/translations/*.txt
-fi
 # Plugins that are off by default go to plugins/disabled.
 disabled=(atlas_chat atlas_devtools atlas_navgen)
 for smx in "$build"/*.smx; do

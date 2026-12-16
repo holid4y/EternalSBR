@@ -28,6 +28,8 @@ ProtectKernelTunables=yes
 RestrictSUIDSGID=yes
 UMask=0027
 LimitNOFILE=8192
+Nice=-5
+OOMScoreAdjust=-200
 
 # The box is small and also runs other things: keep srcds from eating it.
 MemoryHigh=2500M
