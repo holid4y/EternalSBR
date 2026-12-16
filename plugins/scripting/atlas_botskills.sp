@@ -27,7 +27,7 @@ int g_Attacker[MAXPLAYERS + 1];
 float g_HurtTime[MAXPLAYERS + 1];
 float g_FightCheck[MAXPLAYERS + 1];
 int g_FightTarget[MAXPLAYERS + 1];
-int g_NestSentry[MAXPLAYERS + 1];
+int g_NestSentry[MAXPLAYERS + 1];         // per engineer: entref of its finished sentry, 0 while work remains
 float g_LastPos[MAXPLAYERS + 1][3];       // where each player was when it last moved 48u
 float g_StillSince[MAXPLAYERS + 1];
 float g_HealPause[MAXPLAYERS + 1];        // per medic: let go of the patient until this time
@@ -42,7 +42,7 @@ float g_CheckNext[MAXPLAYERS + 1];
 int g_Abandoned[MAXPLAYERS + 1];          // per medic: userid of a pocket that stood still too long
 float g_AbandonUntil[MAXPLAYERS + 1];
 float g_AimJitter[MAXPLAYERS + 1][3];     // per bot: current aim error offset
-float g_JitterNext[MAXPLAYERS + 1];         // per engineer: entref of its finished sentry, 0 while work remains
+float g_JitterNext[MAXPLAYERS + 1];
 
 bool IsBot(int c)
 {
@@ -77,7 +77,8 @@ public void OnClientDisconnect(int client) { ResetClient(client); }
 void ResetClient(int i)
 {
 	g_VoiceNext[i] = 0.0; g_UberCalled[i] = false; g_ReactNext[i] = 0.0; g_Approach[i] = 0; g_ApproachUntil[i] = 0.0;
-	g_PyroTarget[i] = 0; g_PyroMode[i] = 0; g_Attacker[i] = 0; g_HurtTime[i] = 0.0; g_FightTarget[i] = 0; g_NestSentry[i] = 0;
+	g_PyroTarget[i] = 0; g_PyroMode[i] = 0; g_PyroCheck[i] = 0.0; g_AirblastNext[i] = 0.0;
+	g_Attacker[i] = 0; g_HurtTime[i] = 0.0; g_FightCheck[i] = 0.0; g_FightTarget[i] = 0; g_NestSentry[i] = 0;
 	g_StillSince[i] = 0.0; g_HealPause[i] = 0.0; g_JitterNext[i] = 0.0; g_Abandoned[i] = 0; g_AbandonUntil[i] = 0.0;
 	g_CheckTarget[i] = 0; g_CheckUntil[i] = 0.0; g_CheckNext[i] = 0.0;
 	g_StuckSince[i] = 0.0; g_SideStep[i] = 0.0; g_StuckLogged[i] = false;
@@ -486,7 +487,8 @@ bool PyroSecondaryUsable(int w)
 	GetEntityClassname(w, cls, sizeof(cls));
 	if (StrContains(cls, "tf_weapon_shotgun") != 0 && StrContains(cls, "tf_weapon_flaregun") != 0) return false;
 	int type = GetEntProp(w, Prop_Send, "m_iPrimaryAmmoType");
-	return GetEntProp(w, Prop_Send, "m_iClip1") > 0 || (type >= 0 && GetEntProp(GetEntPropEnt(w, Prop_Send, "m_hOwnerEntity"), Prop_Send, "m_iAmmo", _, type) > 0);
+	int owner = GetEntPropEnt(w, Prop_Send, "m_hOwnerEntity");
+	return GetEntProp(w, Prop_Send, "m_iClip1") > 0 || (type >= 0 && owner > 0 && owner <= MaxClients && IsClientInGame(owner) && GetEntProp(owner, Prop_Send, "m_iAmmo", _, type) > 0);
 }
 
 Action PyroRanged(int pyro, int active, int &buttons, float angles[3], int &weapon)

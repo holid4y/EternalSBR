@@ -561,9 +561,10 @@ function AtlasEngi::Arrange(p, team, sentry, own)
 		local idx = b.entindex();
 		if (idx in arranged && arranged[idx] == b) continue;
 		if (NetProps.GetPropBool(b, "m_bCarried") || NetProps.GetPropBool(b, "m_bPlacing")) continue;
-		arranged[idx] <- b;
 		local to = KitSpot(team, sentry.GetOrigin(), kind);
-		if (to == null || (to - b.GetOrigin()).Length() < 48.0 || PlayerNear(to, 64.0)) continue;
+		if (to == null || (to - b.GetOrigin()).Length() < 48.0) { arranged[idx] <- b; continue; }
+		if (PlayerNear(to, 64.0)) continue;
+		arranged[idx] <- b;
 		b.SetAbsOrigin(to);
 		local d = sentry.GetOrigin() - to;
 		b.SetAbsAngles(QAngle(0, atan2(d.y, d.x) * 180.0 / PI, 0));
@@ -668,7 +669,7 @@ function AtlasEngi::Apply(p, rec, team)
 	local sp = sentry.GetOrigin();
 	if (!rec.moved && !EnemyNear(sp, team, 1500.0)) {
 		foreach (b in own) {
-			if (!b.IsValid()) continue;
+			if (!b.IsValid() || NetProps.GetPropBool(b, "m_bCarried")) continue;
 			// the entrance stays at spawn; everything that belonged to the old nest goes
 			if (b.GetClassname() == "obj_teleporter" && NetProps.GetPropInt(b, "m_iObjectMode") == 0) continue;
 			EntFireByHandle(b, "RemoveHealth", "9999", 0.0, null, null);
