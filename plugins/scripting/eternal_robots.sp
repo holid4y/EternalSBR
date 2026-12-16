@@ -48,6 +48,11 @@ public void OnPluginStart()
 
     HookEvent("player_spawn", Event_Spawn);
     HookEvent("player_death", Event_Death);
+    for (int i = 0; i <= MaxClients; i++)
+    {
+        g_MiscRef[i][0] = INVALID_ENT_REFERENCE;
+        g_MiscRef[i][1] = INVALID_ENT_REFERENCE;
+    }
     LoadHats();
 }
 
@@ -213,6 +218,28 @@ int Wear(int client, int def)
     return w;
 }
 
+bool HasCosmeticWearable(int client)
+{
+    static const int gameplay[] = { 57, 133, 231, 405, 444, 608, 642, 1101 };
+    int count = TF2Util_GetPlayerWearableCount(client);
+    char cls[40];
+    for (int i = 0; i < count; i++)
+    {
+        int w = TF2Util_GetPlayerWearable(client, i);
+        if (w <= MaxClients || !IsValidEntity(w)) continue;
+        GetEntityClassname(w, cls, sizeof(cls));
+        if (!StrEqual(cls, "tf_wearable")) continue;
+        int def = GetEntProp(w, Prop_Send, "m_iItemDefinitionIndex");
+        bool isGameplay = false;
+        for (int g = 0; g < sizeof(gameplay); g++)
+        {
+            if (def == gameplay[g]) { isGameplay = true; break; }
+        }
+        if (!isGameplay) return true;
+    }
+    return false;
+}
+
 // A RED bot gets a hat and up to two other cosmetics, each on its own body part.
 public Action Timer_DressRed(Handle timer, int userid)
 {
@@ -222,7 +249,7 @@ public Action Timer_DressRed(Handle timer, int userid)
         return Plugin_Stop;
     }
     int cls = view_as<int>(TF2_GetPlayerClass(client));
-    if (cls < 1 || cls > 9 || g_Hats[cls] == null || TF2Util_GetPlayerWearableCount(client) > 0)
+    if (cls < 1 || cls > 9 || g_Hats[cls] == null || HasCosmeticWearable(client))
     {
         return Plugin_Stop;
     }

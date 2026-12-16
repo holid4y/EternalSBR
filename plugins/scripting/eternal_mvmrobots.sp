@@ -57,6 +57,7 @@ bool g_bSentBack[MAXPLAYERS + 1];    // went back to spawn after the last wave
 float g_fRespawned[MAXPLAYERS + 1];  // last respawn we asked for
 bool g_bFromMenu;                    // the joinclass being handled came from !robo
 bool g_bWaveRunning;
+bool g_bTimers;
 bool g_bNoGiant[MAXPLAYERS + 1];     // picked the normal robot over the giant: left out of the draw
 int g_iLastGiant;                    // userid of the last one, so the draw goes around
 float g_fGiantReady;                 // when BLU can have a giant again
@@ -104,17 +105,33 @@ public void OnPluginEnd()
     for (int i = 1; i <= MaxClients; i++)
     {
         Release(i);
+        if (IsClientInGame(i) && g_bRobot[i])
+        {
+            ClearRobot(i);
+        }
     }
+}
+
+// Not from OnPluginStart: during a map change the gamerules don't exist yet.
+void StartTimers()
+{
+    if (g_bTimers || !IsMvM())
+    {
+        return;
+    }
+    g_bTimers = true;
+    CreateTimer(0.2, Timer_Hold, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+    CreateTimer(5.0, Timer_Power, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
 }
 
 public void OnMapStart()
 {
+    g_bTimers = false;
     for (int i = 1; i <= MaxClients; i++)
     {
         ResetClient(i);
         if (IsClientInGame(i))
         {
-            // reloaded in the middle of a map: these already have the look and have seen the menu
             g_bRobot[i] = g_bMenuShown[i] = IsHumanRobot(i);
             g_bGiant[i] = g_bWantGiant[i] = g_bRobot[i] && GetEntPropFloat(i, Prop_Send, "m_flModelScale") > 1.5;
         }
@@ -122,10 +139,7 @@ public void OnMapStart()
     g_fGiantReady = 0.0;
     g_fPower = 0.0;
     g_bWaveRunning = false;
-    char map[PLATFORM_MAX_PATH];
-    GetCurrentMap(map, sizeof(map));
-    GetMapDisplayName(map, map, sizeof(map));
-    if (StrContains(map, "mvm_", false) != 0)
+    if (!IsMvM())
     {
         return;
     }
@@ -140,8 +154,7 @@ public void OnMapStart()
             PrecacheModel(model, true);
         }
     }
-    CreateTimer(0.2, Timer_Hold, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
-    CreateTimer(5.0, Timer_Power, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+    StartTimers();
 }
 
 // tf_econ_data and the mission's convars are up by now.
@@ -149,6 +162,7 @@ public void OnConfigsExecuted()
 {
     if (IsMvM())
     {
+        StartTimers();
         LoadUpgrades();
         g_fPower = RedPower();
     }

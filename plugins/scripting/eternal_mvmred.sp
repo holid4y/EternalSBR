@@ -30,6 +30,27 @@ ConVar g_cvDifficulty, g_cvTankBot, g_cvTankMin;
 int g_TankRef = INVALID_ENT_REFERENCE;
 bool g_bShootTank[MAXPLAYERS + 1];
 float g_fTankCheck[MAXPLAYERS + 1];
+bool g_bTimers;
+
+// Not from OnPluginStart: during a map change the gamerules don't exist yet.
+void StartTimers()
+{
+	if (g_bTimers || !GameRules_GetProp("m_bPlayingMannVsMachine")) return;
+	g_bTimers = true;
+	int ent = -1;
+	char name[32];
+	while ((ent = FindEntityByClassname(ent, "item_teamflag")) != -1)
+	{
+		GetEntPropString(ent, Prop_Data, "m_iName", name, sizeof(name));
+		if (StrEqual(name, FLAG_NAME)) RemoveEntity(ent);
+	}
+	for (int c = 1; c <= MaxClients; c++)
+	{
+		if (IsRedBot(c)) CleanBot(c);
+	}
+	CreateTimer(0.5, Timer_Move, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+	CreateTimer(1.0, Timer_Ready, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+}
 
 public void OnPluginStart()
 {
@@ -39,26 +60,26 @@ public void OnPluginStart()
 	HookEvent("player_spawn", Event_Spawn);
 	for (int c = 1; c <= MaxClients; c++)
 	{
-		if (!IsClientInGame(c)) continue;
-		OnClientPutInServer(c);
-		if (IsRedBot(c)) CleanBot(c);
+		if (IsClientInGame(c)) OnClientPutInServer(c);
 	}
 }
 
 public void OnMapStart()
 {
 	g_Flag = INVALID_ENT_REFERENCE;
-	if (!GameRules_GetProp("m_bPlayingMannVsMachine")) return;
-	// left behind if the plugin was reloaded
-	int ent = -1;
-	char name[32];
-	while ((ent = FindEntityByClassname(ent, "item_teamflag")) != -1)
-	{
-		GetEntPropString(ent, Prop_Data, "m_iName", name, sizeof(name));
-		if (StrEqual(name, FLAG_NAME)) RemoveEntity(ent);
-	}
-	CreateTimer(0.5, Timer_Move, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
-	CreateTimer(1.0, Timer_Ready, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+	g_bTimers = false;
+	StartTimers();
+}
+
+public void OnConfigsExecuted()
+{
+	StartTimers();
+}
+
+public void OnPluginEnd()
+{
+	int ent = EntRefToEntIndex(g_Flag);
+	if (ent != INVALID_ENT_REFERENCE) RemoveEntity(ent);
 }
 
 public void OnClientPutInServer(int client)
@@ -189,8 +210,8 @@ public Action OnTakeDamage(int victim, int &attacker, int &inflictor, float &dam
 	return Plugin_Changed;
 }
 
-// The wave waits for every person on both teams. RED decides: once someone there is ready, the bots
-// and the people on BLU are too. With nobody on RED, BLU decides.
+// The wave waits for every person on both teams. RED bots ready up as soon as someone on RED does,
+// and BLU humans ready up once everyone on RED is ready (or when nobody is on RED and BLU is ready).
 public Action Timer_Ready(Handle timer)
 {
 	if (GameRules_GetRoundState() != RoundState_BetweenRounds) return Plugin_Continue;
@@ -198,17 +219,22 @@ public Action Timer_Ready(Handle timer)
 	for (int c = 1; c <= MaxClients; c++)
 	{
 		if (!IsClientInGame(c) || IsFakeClient(c)) continue;
-		people[GetClientTeam(c)]++;
-		if (IsReady(c)) ready[GetClientTeam(c)]++;
+		int t = GetClientTeam(c);
+		if (t == 2 || t == 3)
+		{
+			people[t]++;
+			if (IsReady(c)) ready[t]++;
+		}
 	}
-	int team = people[2] > 0 ? 2 : 3;
-	if (people[team] == 0) return Plugin_Continue;
-	bool go = ready[team] > 0;
+	bool redBotsGo = people[2] > 0 ? ready[2] > 0 : (people[3] > 0 && ready[3] * 2 >= people[3]);
+	bool bluHumansGo = people[2] > 0 && ready[2] == people[2];
 	for (int c = 1; c <= MaxClients; c++)
 	{
-		if (!IsClientInGame(c) || IsReady(c) == go) continue;
-		if (IsFakeClient(c) ? GetClientTeam(c) == 2 : (go && team == 2 && GetClientTeam(c) == 3))
-			FakeClientCommand(c, "tournament_player_readystate %d", go ? 1 : 0);
+		if (!IsClientInGame(c)) continue;
+		if (IsFakeClient(c) && GetClientTeam(c) == 2 && IsReady(c) != redBotsGo)
+			FakeClientCommand(c, "tournament_player_readystate %d", redBotsGo ? 1 : 0);
+		else if (!IsFakeClient(c) && GetClientTeam(c) == 3 && bluHumansGo && !IsReady(c))
+			FakeClientCommand(c, "tournament_player_readystate 1");
 	}
 	return Plugin_Continue;
 }
