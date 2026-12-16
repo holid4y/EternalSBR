@@ -345,17 +345,17 @@ public void PyroCar_Destroy(SaxtonHaleBase boss)
 		g_flPyrocarBurnEnd[iClient] = 0.0;
 		g_hPyrocarHealTimer[iClient] = null;
 		g_hGasTimer[iClient] = null;
-		
-		if (IsClientInGame(iClient))
+	}
+
+	if (boss.iClient > 0 && boss.iClient <= MaxClients && IsClientInGame(boss.iClient))
+	{
+		for (int iSlot = 0; iSlot <= WeaponSlot_BuilderEngie; iSlot++)
 		{
-			for (int iSlot = 0; iSlot <= WeaponSlot_BuilderEngie; iSlot++)
+			int iWeapon = GetPlayerWeaponSlot(boss.iClient, iSlot);
+			if (iWeapon > MaxClients)
 			{
-				int iWeapon = GetPlayerWeaponSlot(boss.iClient, iSlot);
-				if (iWeapon > MaxClients)
-				{
-					TF2Attrib_RemoveByDefIndex(iWeapon, ATTRIB_LESSHEALING);
-					TF2Attrib_ClearCache(iWeapon);
-				}
+				TF2Attrib_RemoveByDefIndex(iWeapon, ATTRIB_LESSHEALING);
+				TF2Attrib_ClearCache(iWeapon);
 			}
 		}
 	}

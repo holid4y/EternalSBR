@@ -192,6 +192,8 @@ void SDK_Init()
 	else
 		DHookEnableDetour(hHook, true, Hook_CouldHealTarget);
 	
+	delete hHook;
+	
 	hHook = DHookCreateFromConf(hGameData, "CTFWeaponBaseMelee::DoSwingTraceInternal");
 	if (hHook == null)
 	{
@@ -258,8 +260,6 @@ void SDK_HookGetMaxHealth(int iClient)
 		g_iHookIdGetMaxHealth[iClient] = DHookEntity(g_hHookGetMaxHealth, false, iClient);
 }
 
-// SourceMod reloads changed plugins during a map change, with the players still in. A hook left on them
-// loses its callback and crashes the server on the next GetMaxHealth.
 void SDK_UnhookGetMaxHealth(int iClient)
 {
 	if (g_iHookIdGetMaxHealth[iClient])

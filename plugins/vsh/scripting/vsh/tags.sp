@@ -487,9 +487,14 @@ public void Tags_SetAttrib(int iClient, int iTarget, TagsParams tParams)
 	TF2Attrib_ClearCache(iTarget);
 }
 
+static bool Tags_ValidTarget(int iEntity)
+{
+	return iEntity > 0 && IsValidEntity(iEntity) && (iEntity > MaxClients || IsClientInGame(iEntity));
+}
+
 public void Tags_AddAttrib(int iClient, int iTarget, TagsParams tParams)
 {
-	if (iTarget <= 0 || !IsValidEdict(iTarget))
+	if (!Tags_ValidTarget(iTarget))
 		return;
 	
 	int iRef = EntIndexToEntRef(iTarget);
@@ -534,14 +539,14 @@ public void Tags_AddAttrib(int iClient, int iTarget, TagsParams tParams)
 	}
 	
 	DataPack data;
-	CreateDataTimer(flDuration, Timer_ResetAttrib, data);
+	CreateDataTimer(flDuration, Timer_ResetAttrib, data, TIMER_FLAG_NO_MAPCHANGE);
 	data.WriteCell(iRef);
 	data.WriteCell(iIndex);
 }
 
 public void Tags_RemoveAttrib(int iClient, int iTarget, TagsParams tParams)
 {
-	if (iTarget <= 0 || !IsValidEdict(iTarget))
+	if (!Tags_ValidTarget(iTarget))
 		return;
 	
 	int iRef = EntIndexToEntRef(iTarget);
@@ -1109,7 +1114,7 @@ public Action Timer_ResetAttrib(Handle hTimer, DataPack data)
 	int iIndex = data.ReadCell();
 	
 	int iEntity = EntRefToEntIndex(iRef);
-	if (iEntity <= 0 || !IsValidEdict(iEntity))
+	if (!Tags_ValidTarget(iEntity))
 		return Plugin_Continue;
 	
 	//Check if still exists and outside of time

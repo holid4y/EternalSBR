@@ -7,7 +7,6 @@ void Menu_Init()
 	char buffer[512];
 	
 	// Create menus.
-	// TODO add translations support.
 	
 	// Error Menu
 	g_hMenuError = new Menu(Menu_SelectError);
@@ -16,7 +15,7 @@ void Menu_Init()
 	
 	// Main Menu
 	g_hMenuMain = new Menu(Menu_SelectMain);
-	g_hMenuMain.SetTitle("[VSH REWRITE] - %s.%s", PLUGIN_VERSION, PLUGIN_VERSION_REVISION);
+	g_hMenuMain.SetTitle("Saxton Hale - RedeEternalBR");
 	g_hMenuMain.AddItem("class", "Classes e armas (!vshclass)");
 	g_hMenuMain.AddItem("boss", "Chefes (!vshboss)");
 	g_hMenuMain.AddItem("bossmulti", "Chefes em grupo (!vshmultiboss)");

@@ -951,9 +951,6 @@ public void SaxtonHaleBoss_Destroy(SaxtonHaleBase boss)
 		TF2Attrib_ClearCache(boss.iClient);
 	}
 
-	//Drop any cached boss HUD text (nanomachines/explosive charge/etc.) so it
-	//doesn't persist if this client becomes a valid boss again next round or
-	//gets team-swapped into a minion without a fresh spawn.
 	Hud_ClearBossInfo(boss.iClient);
 
 	SetVariantString("");

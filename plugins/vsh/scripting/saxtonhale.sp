@@ -51,7 +51,7 @@
 
 #define PARTICLE_GHOST 		"ghost_appearation"
 
-#define TEXT_TAG			"\x07E19300[\x07E17100VSH REWRITE\x07E19300]\x01"
+#define TEXT_TAG			"\x07FFD700[RedeEternalBR]\x01"
 #define TEXT_COLOR			"\x07E19F00"
 #define TEXT_DARK			"\x07E17100"
 #define TEXT_POSITIVE		"\x0744FF11"
