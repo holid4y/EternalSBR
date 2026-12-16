@@ -2,17 +2,22 @@
 
 This is everything behind RedeEternalBR, the Team Fortress 2 server I run at home: the plugins I wrote,
 the configs and the scripts that keep it going. Most of the time it's vanilla with bots filling
-the empty slots, and it can switch to Mann vs. Machine or Versus Saxton Hale whenever people want.
+the empty slots, and players can vote to switch between Vanilla+, Mann vs. Machine, Versus Saxton Hale,
+Zombie Infection and Medieval whenever they want.
 
-It runs on a small Linux box with no open ports. Players join through Steam networking (FakeIP)
-and custom content is served over HTTPS.
+It runs on a small Linux box with no open ports. Players join through a tunnel or Steam networking (FakeIP)
+and custom content is served over HTTPS from Cloudflare R2.
 
 | Folder | What it is |
 |---|---|
 | [`plugins/scripting`](plugins/scripting) | SourceMod plugins, see below. |
-| [`server/tf`](server/tf) | Configs, copied over the game's `tf` folder. |
+| [`plugins/vsh`](plugins/vsh) | Fork of VSH-Rewrite (pt-BR, bot boss AI, DHooks fixes). |
+| [`plugins/vscripts`](plugins/vscripts) | Squirrel VScripts for bot engineer placement and MvM rally spots. |
+| [`server/tf`](server/tf) | Configs and translations, copied over the game's `tf` folder. |
+| [`server/motd`](server/motd) | Welcome screen HTML, served next to FastDL. |
 | [`scripts`](scripts) | Start, update, backup, FastDL and install scripts that live on the server. |
-| [`tools`](tools) | Things I run from my PC: the model importer, deploy and the nav mesh tools. |
+| [`tools`](tools) | Things I run from my PC: the model importer, mission fetcher, demo nest extractor, deploy and nav mesh tools. |
+| [`systemd`](systemd) | Service and timer units for `srcds` and the live site status updater. |
 
 ## Plugins
 
@@ -21,7 +26,9 @@ and custom content is served over HTTPS.
 | `eternal` | Vanilla, MvM, Versus Saxton Hale, Medieval and Zombie Infection modes. The mode follows the map (`mvm_*` is MvM, `vsh_*` and `arena_*` are VSH, `zi_*` is Zombie Infection, and the maps in `mapcycle_medieval.txt` are Medieval), so `!mode` starts a vote to switch, admins use `sm_setmode <vanilla\|mvm\|vsh\|medieval\|zi> [map]`, and each mode runs its own cfg from `cfg/eternal/` and its own map list, which `!rtv` and `!nominate` follow too. When `!mode` passes, a second vote picks the map, and every 30 minutes (`eternal_mode_autovote`) the server asks whether to switch or stay. In MvM the wave starts once more than half of RED is ready (F4 or `!start`), with a countdown on screen (`eternal_start_countdown`), so one player on the loading screen doesn't hold everyone. Robots taken by the head with the Eyelander always give a head. In vanilla, `!scramble` votes to mix the teams. The Call Vote kick is on, but admins can't be voted out. Also `!commands`, `!motd`, `!launcher`, the Call Vote map vote as a plain yes/no, and the first bot on an empty server. Player text is in Portuguese, with aliases like `!modo`, `!iniciar`, `!comandos` and `!regras`. |
 | `tf2_modelmanager` | Players pick a custom model for their class with `!mm`. My fork of FlaminSarge's Model Manager: models load from a main list plus drop-in files, the choice is saved by name, and bots (MvM robots included) are left alone. |
 | `eternal_sentinel` | Known cheaters join frozen and can't hurt anyone, and everyone else votes to kick them or turn them into a frog. See [Known cheaters](#known-cheaters). |
-| `eternal_loadout` | `!items` (or `!itens`) and `!loadout`: any weapon or cosmetic from the game, per class, saved between visits. VIPs and admins also pick unusual effects, Australium, professional killstreaks and paint for each item. `scripts/items-export.py` builds the item and effect lists from the server's `items_game.txt` on every install and TF2 update. In VSH only cosmetics apply, since VSH balances the weapons itself. |
+| `eternal_loadout` | `!items` (or `!itens`) and `!loadout`: any weapon or cosmetic from the game, per class, saved between visits. VIPs and admins also pick unusual effects, Australium, professional killstreaks and paint for each item. `scripts/items-export.py` builds the item and effect lists from the server's `items_game.txt` on every install and TF2 update. In VSH only cosmetics apply (VSH balances weapons itself), in Medieval only melee, watches and items allowed by the mode apply, and in MvM upgrades bought on `!items` weapons persist across respawns. |
+| `eternal_sync` | Publishes the `esync:<host>` tag in `sv_tags` and answers `!sync` in game so the Eternal Launcher can install every map, model and sound before joining. |
+| `eternal_novac` | Allows accounts with an old VAC ban on `-insecure` servers so StAC and `eternal_sentinel` handle cheaters instead. |
 | `eternal_gifts` | Extra cosmetics for given SteamIDs, from `configs/eternal_gifts.cfg` (server only; see the `.example`). Also keeps the VIP list: `sm_vip`, `sm_unvip` and `sm_vips` (root admins), saved in `data/eternal/vips.txt`. |
 | `eternal_robots` | MvM robots spawn with a random stock hat of their class, and some giants with an unusual effect. Only stock items, so nobody downloads anything, and robots the mission already dressed are left alone. |
 | `eternal_mvmrobots` | MvM: RED takes 6 and nobody is kicked for a full server. Anyone else plays on BLU as a robot (sigsegv-mvm's blue humans) and picks one with `!robo`: any class, or a giant in waves that have one (one at a time, 2 minutes between them). Robot model, voice lines and, for giants, the boss model, size, health and speed. Their damage and health follow what RED spent on upgrades. Between waves they wait frozen in their spawn and can change class. |
@@ -117,8 +124,7 @@ machine: put the bucket's keys in `/srv/tf2/r2.env` (see `scripts/fastdl-r2.sh`)
 point `TF2_FASTDL_URL` at the bucket's public URL and every deploy mirrors the files there.
 
 The server is compatible with [Eternal Sync](https://github.com/holid4y/EternalTF2Launcher/tree/main/eternal-sync):
-the launcher installs every map, model and sound before the player joins. Set `SYNC_KIT` in
-`tools/deploy.env` to that folder. Deploys then compile the plugin and publish the file list with the FastDL.
+the launcher installs every map, model and sound before the player joins. `eternal_sync.sp` is built with the rest of the plugins, and pointing `SYNC_KIT` in `tools/deploy.env` at the launcher's `eternal-sync` folder also sends `eternal-sync.py` so `build-fastdl.sh` publishes `eternal-sync.json` with the FastDL.
 
 The site (`docs/` in [EternalTF2Launcher](https://github.com/holid4y/EternalTF2Launcher)) shows the server live. `eternal-status.timer`
 runs `scripts/status-r2.py` every minute: it queries the server and writes `status.js` to the bucket and
