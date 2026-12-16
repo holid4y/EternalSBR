@@ -54,6 +54,7 @@ enum struct Item
     char ent[40];
     char regions[96];
     bool australium;
+    bool medieval;
 }
 
 // VIP effect groups, as items-export.py writes them.
@@ -107,15 +108,17 @@ int g_Cosmetic[MAXPLAYERS + 1][10][COSMETICS];
 // MvM: upgrades bought on weapons from !items. The game takes those weapons away on every respawn and
 // ours comes back as a new one, so what was bought is kept here and put back. As in the game, a lost
 // wave goes back to what people had when it started.
+#define MAX_UPGRADES 48
 enum struct Bought
 {
     int n;
-    int id[20];
-    float value[20];
+    int id[MAX_UPGRADES];
+    float value[MAX_UPGRADES];
 }
 StringMap g_Bought;        // "steamid class item" -> Bought
 StringMap g_WaveStart;     // the same when the wave started
 int g_iWave;
+bool g_bBoughtTimer;
 
 // What the open item menu is showing.
 int g_MenuSlot[MAXPLAYERS + 1];          // 0..SLOTS-1 weapons, SLOTS = cosmetics, -1 = search
@@ -142,6 +145,23 @@ bool IsPunished(int client)
     return GetFeatureStatus(FeatureType_Native, "Eternal_IsPunished") == FeatureStatus_Available && Eternal_IsPunished(client);
 }
 
+void EnsureBoughtTimer()
+{
+    if (g_Bought == null)
+    {
+        g_Bought = new StringMap();
+    }
+    if (g_WaveStart == null)
+    {
+        g_WaveStart = new StringMap();
+    }
+    if (!g_bBoughtTimer && GameRules_GetProp("m_bPlayingMannVsMachine"))
+    {
+        g_bBoughtTimer = true;
+        CreateTimer(1.0, Timer_Bought, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+    }
+}
+
 public void OnMapStart()
 {
     LoadAussie();
@@ -150,10 +170,13 @@ public void OnMapStart()
     g_Bought = new StringMap();
     g_WaveStart = new StringMap();
     g_iWave = 0;
-    if (GameRules_GetProp("m_bPlayingMannVsMachine"))
-    {
-        CreateTimer(1.0, Timer_Bought, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
-    }
+    g_bBoughtTimer = false;
+    EnsureBoughtTimer();
+}
+
+public void OnConfigsExecuted()
+{
+    EnsureBoughtTimer();
 }
 
 bool BoughtKey(int client, int cls, int def, char[] key, int len)
@@ -202,7 +225,7 @@ public Action Timer_Bought(Handle timer)
                 continue;
             }
             Bought up;
-            int ids[20];
+            int ids[MAX_UPGRADES];
             int n = TF2Attrib_ListDefIndices(ent, ids, sizeof(ids));
             for (int a = 0; a < n && a < sizeof(ids); a++)
             {
@@ -223,7 +246,7 @@ void PutBackUpgrades(int client, int cls, int def, int ent)
 {
     char key[64];
     Bought up;
-    if (!GameRules_GetProp("m_bPlayingMannVsMachine") || GetClientTeam(client) != 2
+    if (!GameRules_GetProp("m_bPlayingMannVsMachine") || GetClientTeam(client) != 2 || g_Bought == null
         || !BoughtKey(client, cls, def, key, sizeof(key)) || !g_Bought.GetArray(key, up, sizeof(up)) || up.n == 0)
     {
         return;
@@ -407,6 +430,15 @@ public void Event_DeathAussie(Event event, const char[] name, bool dontBroadcast
     }
 }
 
+public void Event_TeamAussie(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (client != 0)
+    {
+        DetachAussie(client);
+    }
+}
+
 // The weapon you hold in first person is drawn by the client on top of the viewmodel, from the
 // item's own model, so a server-side model swap only shows to others. Instead the real
 // viewmodel is hidden and the arms and the coloured weapon go on it as viewmodel wearables, and
@@ -414,7 +446,7 @@ public void Event_DeathAussie(Event event, const char[] name, bool dontBroadcast
 void UpdateAussieView(int client)
 {
     DetachAussie(client);
-    if (!IsClientInGame(client) || !IsPlayerAlive(client))
+    if (!IsClientInGame(client) || !IsPlayerAlive(client) || IsModeBlu(client))
     {
         return;
     }
@@ -443,12 +475,17 @@ void UpdateAussieView(int client)
 
 void DetachAussie(int client)
 {
+    bool had = false;
     int refs[3];
     refs[0] = g_AussieArms[client];
     refs[1] = g_AussieView[client];
     refs[2] = g_AussieWorld[client];
     for (int i = 0; i < sizeof(refs); i++)
     {
+        if (refs[i] != INVALID_ENT_REFERENCE && refs[i] != 0)
+        {
+            had = true;
+        }
         int ent = EntRefToEntIndex(refs[i]);
         if (ent > MaxClients && IsClientInGame(client))
         {
@@ -457,6 +494,10 @@ void DetachAussie(int client)
     }
     g_AussieArms[client] = g_AussieView[client] = g_AussieWorld[client] = INVALID_ENT_REFERENCE;
 
+    if (g_AussieHidden[client] != INVALID_ENT_REFERENCE && g_AussieHidden[client] != 0)
+    {
+        had = true;
+    }
     int weapon = EntRefToEntIndex(g_AussieHidden[client]);
     if (weapon > MaxClients)
     {
@@ -465,7 +506,7 @@ void DetachAussie(int client)
     }
     g_AussieHidden[client] = INVALID_ENT_REFERENCE;
 
-    if (IsClientInGame(client))
+    if (had && IsClientInGame(client))
     {
         int view = GetEntPropEnt(client, Prop_Send, "m_hViewModel");
         if (view > MaxClients && IsValidEntity(view))
@@ -539,6 +580,9 @@ public void OnPluginStart()
     HookEvent("mvm_wave_failed", Event_WaveFailed);
     HookEvent("teamplay_round_start", Event_RoundStart);
     HookEvent("player_death", Event_DeathAussie);
+    HookEvent("player_team", Event_TeamAussie);
+    g_Bought = new StringMap();
+    g_WaveStart = new StringMap();
     for (int i = 1; i <= MaxClients; i++)
     {
         if (IsClientInGame(i))
@@ -624,6 +668,7 @@ void LoadItems()
         kv.GetString("e", item.ent, sizeof(item.ent));
         kv.GetString("r", item.regions, sizeof(item.regions));
         item.australium = kv.GetNum("au") == 1;
+        item.medieval = kv.GetNum("m") == 1;
         g_ByDef.SetValue(key, g_Items.PushArray(item));
     }
     while (kv.GotoNextKey());
@@ -922,11 +967,11 @@ void Apply(int client)
 
     Item item;
     bool changed = false;
-    // Medieval allows melee and a few bows only; the game would not take our guns back.
+    // Medieval allows melee, watches and items marked allowed_in_medieval_mode in items_game.txt.
     bool medieval = GameRules_GetProp("m_bPlayingMedieval") != 0;
-    for (int s = 0; s < SLOTS && !arena && !medieval; s++)
+    for (int s = 0; s < SLOTS && !arena; s++)
     {
-        if (GetItem(g_Weapon[client][cls][s], item) && SlotFor(item, cls) == s)
+        if (GetItem(g_Weapon[client][cls][s], item) && SlotFor(item, cls) == s && (!medieval || item.medieval || s >= 2))
         {
             ApplyWeaponFx(client, cls, s, GiveWeapon(client, cls, s, item, changed));
         }
@@ -1080,6 +1125,7 @@ void TranslateClassname(const char[] ent, int cls, char[] out, int maxlen)
             case TFClass_Medic:    strcopy(out, maxlen, "tf_weapon_bonesaw");
             case TFClass_Sniper:   strcopy(out, maxlen, "tf_weapon_club");
             case TFClass_Spy:      strcopy(out, maxlen, "tf_weapon_knife");
+            case TFClass_Heavy:    strcopy(out, maxlen, "tf_weapon_fists");
             default:               strcopy(out, maxlen, "tf_weapon_fireaxe");
         }
     }
@@ -1300,10 +1346,10 @@ void Pick(int client, int def)
         ClearCosmeticFx(client, cls, free);
     }
     Save(client, cls);
-    bool weapon = SlotFor(item, cls) != SLOTS;
-    if (weapon && GameRules_GetProp("m_bPlayingMedieval"))
+    bool weapon = slot != SLOTS;
+    if (weapon && GameRules_GetProp("m_bPlayingMedieval") && !item.medieval && slot < 2)
     {
-        MC_PrintToChat(client, TAG ... "{lightgreen}%s{default} salvo no loadout do %s. No Medieval as armas são as do modo; ela volta nos outros modos.", item.name, g_sClassTitles[cls]);
+        MC_PrintToChat(client, TAG ... "{lightgreen}%s{default} salvo no loadout do %s. No Medieval só valem armas brancas e itens permitidos pelo modo; ela volta nos outros modos.", item.name, g_sClassTitles[cls]);
         return;
     }
     if (weapon && FindEntityByClassname(-1, "tf_logic_arena") != -1)

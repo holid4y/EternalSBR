@@ -134,7 +134,9 @@ enum struct BodygroupDef
 // Chat triggers need the sm_ prefix to work (!mm runs sm_mm).
 static const char g_sMenuCommands[][] =
 {
+    "model",
     "models",
+    "modelo",
     "modelos",
     "equipmodels",
     "equip",
@@ -306,6 +308,7 @@ public void OnPluginStart()
     HookEvent("post_inventory_application", Event_InventoryApplication, EventHookMode_Post);
     HookEvent("player_death",               Event_PlayerDeath,          EventHookMode_Post);
     HookEvent("player_spawn",               Event_PlayerSpawn,          EventHookMode_Post);
+    HookEvent("player_team",                Event_PlayerTeam,           EventHookMode_Post);
 
     // ConVar change hooks
     g_hCvarAdminFlags.AddChangeHook(Cvar_UpdateCfg);
@@ -585,12 +588,31 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
     }
 }
 
+public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (IsValidClient(client) && g_iPlayerItem[client] != -1)
+    {
+        Item_Remove(client, false);
+        RemoveValveHat(client, true);
+    }
+}
+
 public void Event_InventoryApplication(Event event, const char[] name, bool dontBroadcast)
 {
     int userid = event.GetInt("userid");
     int client = GetClientOfUserId(userid);
-    if (!IsValidClient(client) || IsModeBlu(client))
+    if (!IsValidClient(client))
     {
+        return;
+    }
+    if (IsModeBlu(client))
+    {
+        if (g_iPlayerItem[client] != -1)
+        {
+            Item_Remove(client, false);
+            RemoveValveHat(client, true);
+        }
         return;
     }
 
@@ -610,7 +632,7 @@ public void Event_InventoryApplication(Event event, const char[] name, bool dont
 public Action Timer_EquipItem(Handle timer, int userid)
 {
     int client = GetClientOfUserId(userid);
-    if (!IsValidClient(client) || !IsPlayerAlive(client))
+    if (!IsValidClient(client) || !IsPlayerAlive(client) || IsModeBlu(client))
     {
         return Plugin_Stop;
     }
@@ -703,6 +725,7 @@ void Item_Remove(int client, bool checkValid = true)
     if (IsValidClient(client))
     {
         ApplyRefits(client, -1, false);
+        HideWeapons(client, true);
         SetVariantString("");
         AcceptEntityInput(client, "SetCustomModel");
         SetEntProp(client, Prop_Send, "m_bCustomModelRotates", 0);
@@ -1471,7 +1494,7 @@ public int Menu_Manager(Menu menu, MenuAction action, int param1, int param2)
                     if (listMenu.ItemCount == 0)
                     {
                         delete listMenu;
-                        MC_PrintToChat(param1, "[TF2] No models available for your current class/team.");
+                        MC_PrintToChat(param1, "{gold}[RedeEternalBR]{default} Nenhum modelo disponível para esta classe ou time.");
                         return 0;
                     }
                     listMenu.Display(param1, MENU_TIME_FOREVER);
@@ -1497,7 +1520,7 @@ public int Menu_Manager(Menu menu, MenuAction action, int param1, int param2)
                 int itemIndex = -1;
                 if (!g_ItemIndexByName.GetValue(lowerName, itemIndex) || !Item_Equip(param1, itemIndex, false))
                 {
-                    MC_PrintToChat(param1, "[TF2] Selected model is no longer available.");
+                    MC_PrintToChat(param1, "{gold}[RedeEternalBR]{default} O modelo escolhido não está disponível agora.");
                     return 0;
                 }
 
@@ -2189,7 +2212,8 @@ int Bot_PickItem(int client)
 // back the body parts they hide, like the feet under shoes. Each new one gets the model's rules.
 public void OnEntityCreated(int entity, const char[] classname)
 {
-    if (StrContains(classname, "tf_wearable") == 0 || StrEqual(classname, "tf_powerup_bottle"))
+    if (StrEqual(classname, "tf_wearable") || StrEqual(classname, "tf_wearable_demoshield")
+        || StrEqual(classname, "tf_wearable_razorback") || StrEqual(classname, "tf_powerup_bottle"))
     {
         SDKHook(entity, SDKHook_SpawnPost, Wearable_SpawnPost);
     }
@@ -2225,7 +2249,7 @@ void Frame_Reapply(int userid)
     }
     g_bReapplyQueued[client] = false;
     int itemIndex = g_iPlayerItem[client];
-    if (!IsPlayerAlive(client) || itemIndex < 0 || itemIndex >= g_Items.Length)
+    if (!IsPlayerAlive(client) || IsModeBlu(client) || itemIndex < 0 || itemIndex >= g_Items.Length)
     {
         return;
     }

@@ -287,6 +287,7 @@ def deploy(out: Path, name: str) -> None:
     run("rsync", "-rt", "--chmod=D755,F644", f"--rsync-path={rsync_path}", f"{out}/tf/", f"{host}:{custom}")
     run("rsync", "-t", "--chmod=F644", f"--rsync-path={rsync_path}", str(out / "models.d" / f"{name}.cfg"), f"{host}:{cfgdir}")
     run("ssh", host, f"sudo -n -u {user} {env['SERVER_ROOT']}/scripts/build-fastdl.sh")
+    run("ssh", host, f"sudo -n -u {user} {env['SERVER_ROOT']}/scripts/fastdl-r2.sh")
     print("Deployed. It shows up in !mm after tf_models_reload or the next map.")
     print("(The very first import creates tf/custom/eternal_models, which srcds only sees after a restart.)")
 

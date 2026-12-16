@@ -16,6 +16,7 @@
 #include <sdktools>
 #include <tf2_stocks>
 #include <tf2utils>
+#include <morecolors>
 
 #pragma semicolon 1
 #pragma newdecls required
@@ -178,7 +179,7 @@ public Action Cmd_Vip(int client, int args)
     if (target > 0)
     {
         AddUserFlags(target, Admin_Custom1);
-        PrintToChat(target, "\x07FFD700[RedeEternalBR]\x01 Agora você é \x07FFD700VIP\x01! Veja os efeitos no !loadout.");
+        MC_PrintToChat(target, "{gold}[RedeEternalBR]{default} Agora você é {gold}VIP{default}! Veja os efeitos no !loadout.");
     }
     LogAction(client, target > 0 ? target : -1, "\"%L\" made %s a VIP", client, id);
     ReplyToCommand(client, "[RedeEternalBR] %s agora é VIP.", name[0] ? name : id);
