@@ -262,7 +262,7 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
 public Action Timer_Ask(Handle timer, int userid)
 {
 	int client = GetClientOfUserId(userid);
-	if (client != 0 && g_Age[client] == Age_Unknown)
+	if (client != 0 && IsClientInGame(client) && g_Age[client] == Age_Unknown)
 		AskAge(client);
 	return Plugin_Stop;
 }

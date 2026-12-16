@@ -616,6 +616,7 @@ public Action Timer_TryVote(Handle timer, int userid)
 
     if (!vote.DisplayVote(voters, count, g_cvVoteTime.IntValue))
     {
+        vote.Close();
         g_VoteTarget = 0;
         return Plugin_Continue;
     }
@@ -938,7 +939,14 @@ public Action Cmd_Cheater(int client, int args)
     if (GetClientAuthId(target, AuthId_SteamID64, id, sizeof(id)))
     {
         char reason[96];
-        FormatEx(reason, sizeof(reason), "marcado por %N", client);
+        if (client == 0)
+        {
+            strcopy(reason, sizeof(reason), "marcado pelo console");
+        }
+        else
+        {
+            FormatEx(reason, sizeof(reason), "marcado por %N", client);
+        }
         RememberCheater(id, reason);
     }
     if (g_Status[target] == Status_None)

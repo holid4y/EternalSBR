@@ -74,8 +74,10 @@ static const char g_sAliases[][][] = {
     { "sm_equipados",   "sm_loadout" },
     { "sm_modelo",      "sm_mm" },
     { "sm_chefe",       "hale" },
+    { "sm_boss",        "hale" },
     { "sm_saxton",      "hale" },
-    { "sm_fila",        "hale_next" }
+    { "sm_fila",        "hale_next" },
+    { "sm_next",        "hale_next" }
 };
 float g_fLastScramble = -9999.0;
 int g_iMapVoteTries = 0;
@@ -96,7 +98,7 @@ public Plugin myinfo =
 {
     name        = "RedeEternalBR",
     author      = "holid4y",
-    description = "Vanilla/MvM/VSH modes, mode and map votes, MvM start and the !commands menu",
+    description = "Vanilla/MvM/VSH/Medieval/ZI modes, mode and map votes, MvM start and the !commands menu",
     version     = PLUGIN_VERSION,
     url         = "https://github.com/holid4y/EternalSBR"
 };
@@ -168,17 +170,18 @@ public void OnPluginStart()
     g_cvBotQuota = FindConVar("tf_bot_quota");
     g_cvInvaders = FindConVar("tf_mvm_max_invaders");
 
-    RegConsoleCmd("sm_mode", Cmd_Mode, "Abre uma votação para trocar entre vanilla e MvM.");
-    RegConsoleCmd("sm_modo", Cmd_Mode, "Abre uma votação para trocar entre vanilla e MvM.");
+    RegConsoleCmd("sm_mode", Cmd_Mode, "Abre uma votação para trocar de modo.");
+    RegConsoleCmd("sm_modo", Cmd_Mode, "Abre uma votação para trocar de modo.");
     RegAdminCmd("sm_imortal", Cmd_God, ADMFLAG_CHEATS, "sm_imortal [alvo]: imortal, munição infinita, crit e dinheiro infinito no MvM, liga ou desliga.");
     RegAdminCmd("sm_god", Cmd_God, ADMFLAG_CHEATS, "sm_god [alvo]: imortal, munição infinita, crit e dinheiro infinito no MvM, liga ou desliga.");
-    RegAdminCmd("sm_setmode", Cmd_SetMode, ADMFLAG_CHANGEMAP, "sm_setmode <vanilla|mvm|vsh> [mapa]: troca de modo na hora.");
+    RegAdminCmd("sm_setmode", Cmd_SetMode, ADMFLAG_CHANGEMAP, "sm_setmode <vanilla|mvm|vsh|medieval|zi> [mapa]: troca de modo na hora.");
     RegConsoleCmd("sm_commands", Cmd_Commands, "Mostra o que dá para fazer no servidor.");
     RegConsoleCmd("sm_comandos", Cmd_Commands, "Mostra o que dá para fazer no servidor.");
     RegConsoleCmd("sm_eternal_mode", Cmd_PrintMode, "Mostra o modo atual.");
     RegConsoleCmd("sm_launcher", Cmd_Launcher, "Abre a página do launcher Eternal.");
     RegConsoleCmd("sm_motd", Cmd_Motd, "Mostra a página de boas-vindas de novo.");
     RegConsoleCmd("sm_regras", Cmd_Motd, "Mostra a página de boas-vindas de novo.");
+    RegConsoleCmd("sm_rules", Cmd_Motd, "Mostra a página de boas-vindas de novo.");
     RegConsoleCmd("sm_start", Cmd_Start, "MvM: fica pronto (igual ao F4).");
     RegConsoleCmd("sm_iniciar", Cmd_Start, "MvM: fica pronto (igual ao F4).");
     RegConsoleCmd("sm_scramble", Cmd_Scramble, "Vanilla: vota para embaralhar os times.");
@@ -190,7 +193,7 @@ public void OnPluginStart()
     RegConsoleCmd("sm_eternal", Cmd_Launcher, "Abre a página do launcher Eternal.");
     RegConsoleCmd("sm_proximomapa", Cmd_NextMap, "Mostra o próximo mapa.");
     RegConsoleCmd("sm_tempo", Cmd_TimeLeft, "Mostra quanto falta para trocar de mapa.");
-    RegAdminCmd("sm_definirmodo", Cmd_SetMode, ADMFLAG_CHANGEMAP, "sm_definirmodo <vanilla|mvm|vsh> [mapa]");
+    RegAdminCmd("sm_definirmodo", Cmd_SetMode, ADMFLAG_CHANGEMAP, "sm_definirmodo <vanilla|mvm|vsh|medieval|zi> [mapa]");
     // Portuguese names for commands that live in other plugins: they just run the original.
     g_Aliases = new StringMap();
     for (int i = 0; i < sizeof(g_sAliases); i++)
@@ -423,9 +426,7 @@ void SetMapcycle()
 
 public void OnConfigsExecuted()
 {
-    // server.cfg already ran; the mode cfg goes on top of it. Not again when this plugin is reloaded
-    // mid-map: the cfg loads and unloads plugins and flips sigsegv convars, and doing that on a live
-    // map left sigsegv's and DHooks' detours tangled, which crashed srcds at the next changelevel.
+    // server.cfg already ran; the mode cfg goes on top of it, except on a mid-map reload.
     if (g_bLateLoad)
     {
         g_bLateLoad = false;
@@ -439,7 +440,11 @@ public void OnConfigsExecuted()
     static char s_sFixedMap[PLATFORM_MAX_PATH];   // once per map, never a reload loop
     char map[PLATFORM_MAX_PATH];
     GetCurrentMap(map, sizeof(map));
-    if (view_as<bool>(GameRules_GetProp("m_bPlayingMedieval")) != (g_CurrentMode == Mode_Medieval) && !StrEqual(map, s_sFixedMap))
+    if (view_as<bool>(GameRules_GetProp("m_bPlayingMedieval")) == (g_CurrentMode == Mode_Medieval))
+    {
+        s_sFixedMap[0] = '\0';
+    }
+    else if (!StrEqual(map, s_sFixedMap))
     {
         strcopy(s_sFixedMap, sizeof(s_sFixedMap), map);
         LogMessage("Medieval rules don't match the mode, reloading the map");
@@ -631,12 +636,13 @@ void KeepRobotsReady(bool between)
     }
 
     // RED's 6, the people on BLU and one slot for whoever joins next come first.
-    int want = MaxClients - 6 - others - 1;
-    if (want > g_iInvadersBase)
+    int maxRoom = MaxClients - 6 - others - 1;
+    if (maxRoom < 1)
     {
-        want = g_iInvadersBase;
+        maxRoom = 1;
     }
-    if (want < 8)
+    int want = maxRoom < g_iInvadersBase ? maxRoom : g_iInvadersBase;
+    if (want < 8 && 8 <= maxRoom)
     {
         want = 8;
     }
@@ -891,7 +897,10 @@ bool StartModeVote(int initiator)
         vote.Close();
         return false;
     }
-    g_fLastModeVote = GetEngineTime();
+    if (initiator > 0)
+    {
+        g_fLastModeVote = GetEngineTime();
+    }
     g_iNextAutoVote = GetTime() + g_cvAutoVote.IntValue;
     return true;
 }
@@ -981,7 +990,7 @@ public Action Timer_MapVote(Handle timer)
     // vote still open holds it back (the vote delay is for players calling votes, not this).
     if (++g_iMapVoteTries < 4 || NativeVotes_IsVoteInProgress())
     {
-        if (g_iMapVoteTries < 30)
+        if (g_iMapVoteTries < 90)
         {
             delete maps;
             return Plugin_Continue;
@@ -1069,7 +1078,7 @@ public Action Cmd_SetMode(int client, int args)
 {
     if (args < 1)
     {
-        ReplyToCommand(client, "Uso: sm_setmode <vanilla|mvm|vsh> [mapa]   (agora: %s)", g_sModeNames[g_CurrentMode]);
+        ReplyToCommand(client, "Uso: sm_setmode <vanilla|mvm|vsh|medieval|zi> [mapa]   (agora: %s)", g_sModeNames[g_CurrentMode]);
         return Plugin_Handled;
     }
 
@@ -1086,7 +1095,7 @@ public Action Cmd_SetMode(int client, int args)
     }
     if (view_as<int>(target) == -1)
     {
-        ReplyToCommand(client, "Modo \"%s\" não existe. Use vanilla, mvm ou vsh.", arg);
+        ReplyToCommand(client, "Modo \"%s\" não existe. Use vanilla, mvm, vsh, medieval ou zi.", arg);
         return Plugin_Handled;
     }
 
@@ -1112,8 +1121,6 @@ public Action Cmd_SetMode(int client, int args)
     return Plugin_Handled;
 }
 
-// MvM waves start with !start instead of the ready button, so nobody gets left behind
-// on the loading screen. !start readies the whole RED team through the game's own command.
 // MvM starts on F4 like the game does, but more than half of RED ready is enough: someone still
 // downloading or away doesn't hold everyone up. With everyone ready the game starts on its own.
 public Action Listener_Ready(int client, const char[] command, int argc)
@@ -1191,7 +1198,7 @@ public Action Cmd_Start(int client, int args)
         MC_ReplyToCommand(client, TAG ... "A wave já começou.");
         return Plugin_Handled;
     }
-    FakeClientCommand(client, "tournament_player_readystate 1");
+    FakeClientCommand(client, "tournament_player_readystate %d", IsReady(client) ? 0 : 1);
     return Plugin_Handled;
 }
 
@@ -1319,6 +1326,13 @@ public Action CallVote_Map(int client, NativeVotesOverride overrideType, const c
 
     if (voteArgument[0] == '\0' || !IsMapValid(voteArgument))
     {
+        NativeVotes_DisplayCallVoteFail(client, NativeVotesCallFail_MapNotValid);
+        return Plugin_Handled;
+    }
+
+    if (ModeOfMap(voteArgument) != g_CurrentMode)
+    {
+        MC_PrintToChat(client, TAG ... "Esse mapa é de outro modo; use {lightgreen}!modo{default} para trocar.");
         NativeVotes_DisplayCallVoteFail(client, NativeVotesCallFail_MapNotValid);
         return Plugin_Handled;
     }
@@ -1884,7 +1898,14 @@ public Action Event_ZiSpawn(Event event, const char[] name, bool dontBroadcast)
         return Plugin_Continue;
     }
     PickZiClass(client, GetClientTeam(client));
-    RequestFrame(Frame_ZiClass, GetClientUserId(client));
+    if (GetClientTeam(client) == view_as<int>(TFTeam_Blue) && TF2_GetPlayerClass(client) != g_ZiClass[client])
+    {
+        TF2_SetPlayerClass(client, g_ZiClass[client], false, true);
+    }
+    else
+    {
+        RequestFrame(Frame_ZiClass, GetClientUserId(client));
+    }
     return Plugin_Continue;
 }
 
