@@ -5,7 +5,7 @@
 //                   unusual effects, Australium, professional killstreaks and paint
 //
 // VIP is the custom1 flag (eternal_gifts hands it out with sm_vip), or the "eternal_vip"
-// override. The effects need tf2attributes; without it the VIP options just don't show.
+// override. Effects require tf2attributes, so VIP options stay hidden when it is missing.
 //
 // The item list (configs/eternal_items.cfg) comes from the server's items_game.txt through
 // scripts/items-export.py. Items are handed out on every resupply, like the game's own.
@@ -85,8 +85,8 @@ int g_WeaponFx[MAXPLAYERS + 1][10][SLOTS][WFX];
 int g_CosmeticFx[MAXPLAYERS + 1][10][COSMETICS][CFX];
 Cookie g_CookieWeaponFx[10];
 
-// Recoloured Australium from configs/eternal_aussie.cfg, if the server has one (it doesn't now:
-// the extra models made every first download much longer). 0 off, 1 gold, 2 and up a colour.
+// Recolored Australium from configs/eternal_aussie.cfg, if the server has one (it doesn't now:
+// the extra models made every first download much longer). 0 off, 1 gold, 2+ custom color.
 #define MAX_AUSSIE 8
 int g_AussieCount;
 char g_AussieTitle[MAX_AUSSIE][32];
@@ -369,7 +369,7 @@ void AussieName(int value, char[] name, int maxlen)
     }
 }
 
-// Weapons that got a colour: entity -> colour + 1.
+// Weapons with a custom color: entity -> color + 1.
 int g_WeaponAussie[2049];
 // What is shown in place of the active weapon, per player.
 int g_AussieView[MAXPLAYERS + 1] = { INVALID_ENT_REFERENCE, ... };
@@ -377,10 +377,10 @@ int g_AussieArms[MAXPLAYERS + 1] = { INVALID_ENT_REFERENCE, ... };
 int g_AussieWorld[MAXPLAYERS + 1] = { INVALID_ENT_REFERENCE, ... };
 int g_AussieHidden[MAXPLAYERS + 1] = { INVALID_ENT_REFERENCE, ... };
 
-void ApplyAussieColour(int ent, int colour)
+void ApplyAussieColor(int ent, int color)
 {
     char swap[PLATFORM_MAX_PATH];
-    g_WeaponAussie[ent] = colour + 1;
+    g_WeaponAussie[ent] = color + 1;
     if (!AussieModelFor(ent, swap, sizeof(swap)))
     {
         g_WeaponAussie[ent] = 0;
@@ -389,8 +389,8 @@ void ApplyAussieColour(int ent, int colour)
 
 bool AussieModelFor(int weapon, char[] swap, int maxlen)
 {
-    int colour = g_WeaponAussie[weapon] - 1;
-    if (colour < 0 || colour >= g_AussieCount)
+    int color = g_WeaponAussie[weapon] - 1;
+    if (color < 0 || color >= g_AussieCount)
     {
         return false;
     }
@@ -400,7 +400,7 @@ bool AussieModelFor(int weapon, char[] swap, int maxlen)
     {
         model[i] = CharToLower(model[i]);
     }
-    return g_AussieModels[colour].GetString(model, swap, maxlen);
+    return g_AussieModels[color].GetString(model, swap, maxlen);
 }
 
 public void OnEntityDestroyed(int entity)
@@ -441,8 +441,8 @@ public void Event_TeamAussie(Event event, const char[] name, bool dontBroadcast)
 
 // The weapon you hold in first person is drawn by the client on top of the viewmodel, from the
 // item's own model, so a server-side model swap only shows to others. Instead the real
-// viewmodel is hidden and the arms and the coloured weapon go on it as viewmodel wearables, and
-// in third person a wearable with the coloured model covers the invisible weapon.
+// viewmodel is hidden and the arms and the colored weapon go on it as viewmodel wearables, and
+// in third person a wearable with the colored model covers the invisible weapon.
 void UpdateAussieView(int client)
 {
     DetachAussie(client);
@@ -876,10 +876,10 @@ void ApplyWeaponFx(int client, int cls, int slot, int ent)
         TF2Attrib_SetByDefIndex(ent, 2022, 1.0);   // loot rarity
         TF2Attrib_SetByDefIndex(ent, 542, 1.0);    // item style override: the gold one
         SetEntProp(ent, Prop_Send, "m_iEntityQuality", 11);
-        int colour = g_WeaponFx[client][cls][slot][1] - 2;
-        if (colour >= 0 && colour < g_AussieCount)
+        int color = g_WeaponFx[client][cls][slot][1] - 2;
+        if (color >= 0 && color < g_AussieCount)
         {
-            ApplyAussieColour(ent, colour);
+            ApplyAussieColor(ent, color);
         }
     }
     if (unusual > 0)
@@ -1109,7 +1109,7 @@ void RemoveClashing(int client, Item item)
     }
 }
 
-// Multi-class items name a generic entity; each class needs its own.
+// Multi-class items use a generic entity name that needs per-class resolution.
 void TranslateClassname(const char[] ent, int cls, char[] out, int maxlen)
 {
     TFClassType tc = view_as<TFClassType>(cls);
@@ -1360,7 +1360,7 @@ void Pick(int client, int def)
     MC_PrintToChat(client, TAG ... "{lightgreen}%s{default} no loadout do %s. %s", item.name, g_sClassTitles[cls], Refresh(client) ? "Já está com você." : "Vale no próximo armário ou respawn.");
 }
 
-// In the spawn room the change shows right away; anywhere else it waits for a resupply,
+// Inside spawn the change applies immediately, otherwise it waits for resupply,
 // so nobody refills health and ammo mid-fight.
 bool Refresh(int client)
 {
@@ -1649,7 +1649,7 @@ public int Menu_ItemOptions(Menu menu, MenuAction action, int client, int choice
     }
     else if (StrEqual(info, "au"))
     {
-        // off, gold, then each colour
+        // off, gold, then each color
         g_WeaponFx[client][cls][slot][1] = (g_WeaponFx[client][cls][slot][1] + 1) % (2 + g_AussieCount);
         Save(client, cls);
         Refresh(client);
@@ -1674,7 +1674,7 @@ void ShowFxList(int client, int first)
     for (int i = 0; i < g_Fx[group].Length; i++)
     {
         g_Fx[group].GetArray(i, fx);
-        // Paints are saved by position; the rest by the game's own number.
+        // Paints are stored by index while everything else uses the game's item/effect ID.
         if (group == Fx_Paint)
         {
             IntToString(i + 1, info, sizeof(info));
@@ -1729,8 +1729,7 @@ public int Menu_FxPick(Menu menu, MenuAction action, int client, int choice)
     return 0;
 }
 
-// The VSH boss (BLU on arena maps) and the Zombie Infection zombies (BLU on zi_ maps) wear what
-// their mode gives them; nothing of ours goes on top.
+// Don't override loadouts for BLU VSH bosses or Zombie Infection zombies.
 bool IsModeBlu(int client)
 {
     if (GetClientTeam(client) != 3)

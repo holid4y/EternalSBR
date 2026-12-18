@@ -7,7 +7,7 @@
 #pragma semicolon 1
 #pragma newdecls required
 
-// MvM: where RED bots go. A TFBot on RED in MvM runs the robots' FetchFlag behaviour, so it walks to
+// MvM: where RED bots go. A TFBot on RED in MvM runs the robots' FetchFlag behavior, so it walks to
 // a flag nobody can pick up. The flag waits on the robots' way until they leave their spawn, then goes
 // to whichever robot or tank is closest to the hatch. atlas_mapintel picks the spot. Engineers build
 // and medics heal on their own.
@@ -19,7 +19,7 @@ public Plugin myinfo =
 {
 	name = "Eternal MvM defenders",
 	author = "RedeEternalBR",
-	description = "Moves RED bots in Mann vs. Machine between the defence spot and the robots",
+	description = "Moves RED bots in Mann vs. Machine between the defense spot and the robots",
 	version = "1.0"
 };
 

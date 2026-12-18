@@ -99,7 +99,7 @@ void LoadHats()
         {
             kv.GetString("s", slot, sizeof(slot));
             kv.GetString("r", regions, sizeof(regions));
-            // Exactly one region each, so two picks never fight over the same body part;
+            // One cosmetic per equip region so picks never collide on the same body part,
             // robots only get "hat" (nothing that replaces or hides the head).
             if (!StrEqual(slot, "cosmetic") || regions[0] == '\0' || StrContains(regions, " ") != -1 || StrContains(regions, ",") != -1)
             {
@@ -300,7 +300,7 @@ public Action Timer_Dress(Handle timer, int userid)
         return Plugin_Stop;
     }
     char model[PLATFORM_MAX_PATH];
-    // Robots wear their model as the class's custom model; missions with their own models are skipped.
+    // Robots use the class custom model slot, skipping missions that set their own models.
     GetEntPropString(client, Prop_Send, "m_iszCustomModel", model, sizeof(model));
     if (StrContains(model, "sentry_buster", false) != -1 || StrContains(model, "models/bots/", false) != 0)
     {

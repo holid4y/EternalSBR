@@ -42,7 +42,7 @@ remote_pointer() {  # $1 = mms|sm ; $2 = branch
 }
 
 local_sm_build() {
-    # SourceMod stamps its build into the plugins; read it from the installed core.
+    # Read the SourceMod build number from the installed core.
     grep -oaP '1\.12\.0\.\K[0-9]{4}' "$GAME_ROOT/tf/addons/sourcemod/bin/sourcemod.logic.so" 2>/dev/null | head -1
 }
 

@@ -156,7 +156,7 @@ public void Event_CallMedic(Event event, const char[] name, bool dontBroadcast)
 {
 	int caller = GetClientOfUserId(event.GetInt("userid"));
 	if (!IsHuman(caller) || !IsPlayerAlive(caller)) return;
-	// TF2 medics already come to calls; the nearest one acknowledges it
+	// TF2 medics already respond to calls, so just have the nearest one acknowledge it
 	int medic = NearestBot(caller, GetClientTeam(caller), 1500.0, TFClass_Medic);
 	if (medic) Voice(medic, "0 7", 4.0);   // "Yes"
 }
@@ -223,7 +223,7 @@ void ReactToTaunts(float now)
 			for (int c = 1; c <= MaxClients; c++)
 				if (IsBot(c) && GetClientOfUserId(g_Approach[c]) == h) { taken = true; break; }
 			if (taken) continue;
-			// a teammate first; an enemy only sometimes and only when it is not in a fight
+			// prioritize a teammate, and only respond to an enemy occasionally when out of combat
 			int bot = NearestBot(h, team, 320.0, TFClass_Unknown, true);
 			if (!bot && GetRandomInt(0, 9) < 3)
 			{
@@ -359,7 +359,7 @@ public Action Timer_Think(Handle timer)
 
 // per tick
 // stuck: a bot pressing to move that has not moved is caught on geometry or a bad nav link.
-// Crouch-jump after 2 s, add a sidestep after 4 s, like a player wiggling free; every case is logged
+// Crouch-jump after 2 s and add a sidestep after 4 s to wiggle free (each case is logged)
 // with its position so recurring spots point at the navs that need fixing.
 bool Unstick(int bot, int &buttons, float vel[3])
 {
@@ -428,7 +428,7 @@ Action ScoutAim(int client, int buttons, float angles[3])
 }
 
 // spy checks: now and then, out of a fight, a pyro puffs fire at a teammate near him and an engineer
-// fires one shot at one. Real teammates take nothing; a disguised spy burns or bleeds and gets exposed
+// fires a spy-check shot. Real teammates take no damage while a disguised spy burns or bleeds
 // (atlas_perception then makes every bot that saw it hunt it). The pick is among everyone who looks like
 // a teammate, so the bot knows no more than a player would.
 int SpyCheckWeapon(int bot, TFClassType cls)
@@ -698,7 +698,7 @@ bool NeedsWork(int b, int metal)
 	return GetEntProp(b, Prop_Send, "m_iAmmoShells") < (level == 1 ? 150 : 200) || (level == 3 && GetEntProp(b, Prop_Send, "m_iAmmoRockets") < 20);
 }
 
-// Engineers work their own buildings in wrench reach first; with those done they walk over and help
+// Engineers repair their own nearby buildings first, then walk over to help
 // a teammate's building nearby (nests upgrade each other), like players do. Never during a fight and
 // never while TFBot is placing a blueprint (builder or PDA out).
 bool Maintain(int bot, int active, int &buttons, float vel[3], float angles[3], int &weapon)

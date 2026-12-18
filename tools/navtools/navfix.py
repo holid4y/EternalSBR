@@ -73,7 +73,7 @@ def fix(m, dry=False):
     named = {}
     for e in ents:
         if e.get("targetname"): named.setdefault(e["targetname"], []).append(e)
-    # a teleporter from the field into a spawn room is a pit/kill return, not a path;
+    # ignore teleporters from the field back into spawn (pit/kill returns, not paths)
     # one that starts inside a spawn room is how that team leaves it
     spawnrooms = [b for b in (entity_bounds(e, models) for e in ents if e.get("classname") == "func_respawnroom") if b]
     def in_spawn(p):

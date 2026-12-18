@@ -4,7 +4,7 @@
 // enemy approach, exposure to fire from beyond sentry range, cover and height. TFBot
 // engineers then get the chosen area as their home area, which is where
 // CTFBotEngineerMoveToBuild places the sentry (dispenser and exit follow the sentry).
-// Loaded each round by atlas_mapintel.smx; all work runs in ~1 ms slices on a think.
+// Loaded each round by atlas_mapintel.smx, running work in ~1 ms think slices.
 
 ::AtlasEngi <- {
 	RED = 2, BLU = 3,
@@ -132,7 +132,7 @@ function AtlasEngi::Init()
 	Log("ready: " + byId.len() + " nav areas");
 }
 
-// ---------------------------------------------------------------- objectives
+// Objectives
 
 // Mirrors CTeamplayRules::TeamMayCapturePoint. m_bTeamCanCap is the map's static permission
 // (it reads all false during setup, so it is only trusted while the round is live).
@@ -229,7 +229,7 @@ function AtlasEngi::ReadObjectives()
 		return out;
 	}
 
-	// intel only matters in CTF; other modes can carry helper flags that are not objectives
+	// Intel only matters in CTF since other modes sometimes use helper flags
 	local ctf = rules != null && NetProps.GetPropInt(rules, "m_nGameType") == 1;
 	for (local f = null; ctf && (f = Entities.FindByClassname(f, "item_teamflag"));) {
 		local team = f.GetTeam();
@@ -241,7 +241,7 @@ function AtlasEngi::ReadObjectives()
 	return out;
 }
 
-// ---------------------------------------------------------------- travel distances
+// Travel distances
 
 function AtlasEngi::SpawnAreas(team)
 {
@@ -329,7 +329,7 @@ function AtlasEngi::Middle(share)
 	return best == null ? null : center[best];
 }
 
-// ---------------------------------------------------------------- scoring
+// Scoring
 
 function AtlasEngi::InNoBuild(p)
 {
@@ -391,7 +391,7 @@ function AtlasEngi::ScoreJob(team, obj)
 	}
 	local dEo = dE[oa.GetID()], dTo = dT[oa.GetID()];
 	local targets = Targets(obj.pos, oa);
-	// defend: close in on the point; attack: stay back on our side; escort: beside the cart,
+	// defend: near the point, attack: stay on our side, escort: beside the cart,
 	// a little ahead is fine since the cart brings the team forward
 	local attack = obj.mode != "defend";
 	local ideal = { defend = 550.0, attack = 850.0, escort = 450.0 }[obj.mode];
@@ -484,7 +484,7 @@ function AtlasEngi::ScoreJob(team, obj)
 		local exp = far > 0 ? exposed.tofloat() / far : 0.0;
 		local pref = 1.0 - fabs(d - ideal) / band; if (pref < 0.0) pref = 0.0;
 		local wallScore = walls == 0 ? 0.0 : walls <= 5 ? walls / 5.0 : (8 - walls) / 3.0;
-		// a little height helps; a perch far above the floor is a prop top or ledge bots fumble
+		// slight elevation helps, but spots too high above the floor are usually props or ledges bots fail on
 		local rise = c.z - obj.pos.z;
 		local height = rise > 300.0 ? -0.5 : rise / 300.0; if (height > 0.6) height = 0.6; if (height < -1.0) height = -1.0;
 		// out in front of the objective the sentry eats every spam before it shoots anything
@@ -493,7 +493,7 @@ function AtlasEngi::ScoreJob(team, obj)
 			+ HumanBonus(team, c);
 		ranked.append({ area = a, pos = c, score = score, marked = a.HasAttributeTF(ATTR_SENTRY_SPOT) });
 	}
-	// spots the nav's author marked as sentry spots are where players actually build a defence; when
+	// nav-marked sentry spots reflect real defense positions, so when
 	// enough of them pass the checks they come first and the computed ranking fills in after them
 	local marked = attack ? [] : ranked.filter(@(i, r) r.marked);
 	if (marked.len() >= 2) {
@@ -519,7 +519,7 @@ function AtlasEngi::WhyText(why)
 	return out;
 }
 
-// ---------------------------------------------------------------- assignment
+// Assignment
 
 function AtlasEngi::UserId(p)
 {
@@ -670,7 +670,7 @@ function AtlasEngi::Apply(p, rec, team)
 	if (!rec.moved && !EnemyNear(sp, team, 1500.0)) {
 		foreach (b in own) {
 			if (!b.IsValid() || NetProps.GetPropBool(b, "m_bCarried")) continue;
-			// the entrance stays at spawn; everything that belonged to the old nest goes
+			// keep the teleporter entrance at spawn and clear everything from the old nest
 			if (b.GetClassname() == "obj_teleporter" && NetProps.GetPropInt(b, "m_iObjectMode") == 0) continue;
 			EntFireByHandle(b, "RemoveHealth", "9999", 0.0, null, null);
 		}
@@ -728,7 +728,7 @@ function AtlasEngi::Assign()
 			}
 			local obj = objs[slot++ % objs.len()];
 			if (!(obj.key in spots)) continue;
-			// a nest packs teammates' sentries 150-450u from the first one; elsewhere they spread out
+			// cluster teammate sentries 150-450u from the first nest, otherwise spread them out
 			local nest = ("nest" in obj) && obj.nest && taken.len() > 0;
 			local pick = [];
 			foreach (s in spots[obj.key]) {
@@ -759,7 +759,7 @@ function AtlasEngi::Assign()
 	}
 }
 
-// ---------------------------------------------------------------- scheduling
+// Scheduling
 
 function AtlasEngi::Plan()
 {

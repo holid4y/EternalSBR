@@ -8,7 +8,7 @@
 public Plugin myinfo = {
 	name = "Atlas Behavior",
 	author = "RedeEternalBR",
-	description = "Adjusts TFBot behaviours from inside their own decision tree (Actions extension)",
+	description = "Adjusts TFBot behaviors from inside their own decision tree (Actions extension)",
 	version = "1.0"
 };
 
@@ -47,11 +47,11 @@ public void OnPluginStart()
 		g_ClassAction = EndPrepSDKCall();
 	}
 	delete gd;
-	if (g_ClassAction == null) LogError("DesiredScenarioAndClassAction not found: RED engineers in MvM keep the robot behaviour");
+	if (g_ClassAction == null) LogError("DesiredScenarioAndClassAction not found: RED engineers in MvM keep the robot behavior");
 	if (g_SeekAndDestroySize <= 0 || g_SeekAndDestroy == null) SetFailState("could not set up CTFBotSeekAndDestroy");
 	g_OurHunts = new ArrayList();
-	RegServerCmd("atlas_actions", Cmd_Actions, "print every bot's current behaviour stack");
-	g_Debug = CreateConVar("atlas_behavior_debug", "0", "log every behaviour change this plugin makes");
+	RegServerCmd("atlas_actions", Cmd_Actions, "print every bot's current behavior stack");
+	g_Debug = CreateConVar("atlas_behavior_debug", "0", "log every behavior change this plugin makes");
 	CreateTimer(2.0, Timer_Spawn, _, TIMER_REPEAT);
 }
 
@@ -97,7 +97,7 @@ public void OnActionCreated(BehaviorAction action, int actor, const char[] name,
 		return;
 	}
 	if (actor < 1 || actor > MaxClients || !IsClientInGame(actor) || !IsFakeClient(actor)) return;
-	// MvM: the robots play the mission their own way; only the RED defenders are ours
+	// In MvM, robots follow the mission on their own and we only touch RED defenders
 	if (g_MvM && GetClientTeam(actor) != view_as<int>(TFTeam_Red)) return;
 	if (g_MvM && StrEqual(name, "MvMEngineerIdle") && g_ClassAction != null)
 	{
@@ -138,7 +138,7 @@ public void OnActionCreated(BehaviorAction action, int actor, const char[] name,
 	}
 }
 
-// Back in cover the bot waits while being healed; with a bot medic on it that never ends. Once it
+// Back in cover the bot waits while being healed, which never ends with a bot medic on it. Once it
 // is back to full health, the retreat is over.
 Action RetreatToCover_OnUpdate(BehaviorAction action, int actor, float interval, ActionResult result)
 {
@@ -155,7 +155,7 @@ Action Arena_OnUpdate(BehaviorAction action, int actor, float interval, ActionRe
 	return action.SuspendFor(hunt, "arena: hunting the enemy");
 }
 
-// A sniper lurks where it spawned; in the arena the boss is never coming to that spot.
+// A sniper camps near spawn even though the arena boss will never walk there.
 Action ArenaLurk_OnUpdate(BehaviorAction action, int actor, float interval, ActionResult result)
 {
 	if (GetGameTime() - g_ActionSince[actor][1] < 12.0) return Plugin_Continue;
@@ -182,7 +182,7 @@ Action ArenaHeal_OnUpdate(BehaviorAction action, int actor, float interval, Acti
 }
 
 // The bot medic stays in Heal even without a medigun (Medieval) and waits at spawn when nobody it
-// likes to heal is around. Without a beam to use, it fights; with nobody to heal for a while, it
+// likes to heal is around. Without a beam it fights, and with nobody to heal for a while it
 // goes where the fighting is, which is also where the patients turn up.
 bool HasMedigun(int actor)
 {
@@ -210,7 +210,7 @@ Action Heal_OnUpdate(BehaviorAction action, int actor, float interval, ActionRes
 	return action.SuspendFor(hunt, HasMedigun(actor) ? "nobody to heal here" : "no medigun");
 }
 
-// A RED engineer in MvM gets the robots' behaviour (walk to a robot nest). Asked with the MvM flag
+// A RED engineer in MvM gets the robots' behavior (walk to a robot nest). Asked with the MvM flag
 // off for the length of the call, the game hands back the normal one, EngineerBuild, which builds
 // on the spot engineers.nut picked (the gate being held, then the hatch). Same tick: no client sees it.
 Action MvMEngineer_OnUpdate(BehaviorAction action, int actor, float interval, ActionResult result)
@@ -225,8 +225,8 @@ Action MvMEngineer_OnUpdate(BehaviorAction action, int actor, float interval, Ac
 }
 
 // No bot stays in its spawn room once the round is on, whatever kept it there (a spot it can't
-// reach, a point it waits for, nobody to heal). ScenarioMonitor holds every class behaviour, so
-// suspending it for a hunt takes the bot out whatever it was doing; afterwards it carries on.
+// reach, a point it waits for, nobody to heal). ScenarioMonitor holds every class behavior, so
+// suspending it for a hunt pulls the bot out of its current task and resumes afterward.
 public Action Timer_Spawn(Handle timer)
 {
 	float now = GetGameTime();
@@ -292,7 +292,7 @@ Action DefendPoint_OnUpdate(BehaviorAction action, int actor, float interval, Ac
 }
 
 // SeekAndDestroy gives up once the round clock is under tf_bot_offense_must_push_time, a rule for
-// attackers; a defender's hunt keeps going until its own duration or the point being contested.
+// attackers, while a defender's hunt lasts until its timer expires or the point is contested.
 Action Hunt_OnUpdatePost(BehaviorAction action, int actor, float interval, ActionResult result)
 {
 	if (result.type != DONE) return Plugin_Continue;

@@ -2155,8 +2155,7 @@ void StringToLower(char[] buffer)
     }
 }
 
-// The VSH boss (BLU on arena maps), the Zombie Infection zombies (BLU on zi_ maps) and the MvM
-// robot players wear what their mode gives them; nothing of ours goes on top.
+// Leave mode-assigned BLU models alone (VSH boss, Zombie Infection zombies, and MvM robot players).
 bool IsModeBlu(int client)
 {
     if (GetClientTeam(client) != 3)

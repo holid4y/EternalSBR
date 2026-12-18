@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts srcds. Run by tf2server.service; to test by hand: sudo -u tf2server scripts/start-tf2.sh
+# Starts srcds (invoked by tf2server.service, or run manually with sudo -u tf2server scripts/start-tf2.sh)
 #
 # Settings come from /srv/tf2/tf2server.env (mode 600, never in git):
 #   TF2_GSLT            game server token (steamcommunity.com/dev/managegameservers, app 440)
@@ -56,7 +56,7 @@ else
 fi
 # On the command line "//" starts a comment, so the URL goes through a cfg instead.
 printf 'sv_downloadurl "%s"\n' "$TF2_FASTDL_URL" > "$GAME_ROOT/tf/cfg/eternal/local.cfg"
-# The welcome page lives next to FastDL; without a URL the game falls back to motd_text.txt.
+# MOTD page is hosted alongside FastDL (falls back to motd_text.txt if unset).
 [[ -n $TF2_FASTDL_URL ]] && printf '%smotd/index.html\n' "$TF2_FASTDL_URL" > "$GAME_ROOT/tf/cfg/motd.txt"
 [[ -n $TF2_RCON_PASSWORD ]] && args+=(+rcon_password "$TF2_RCON_PASSWORD" +sv_rcon_banpenalty 15)
 [[ -n $TF2_SV_PASSWORD ]] && args+=(+sv_password "$TF2_SV_PASSWORD") && log "join password set"

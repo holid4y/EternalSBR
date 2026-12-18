@@ -77,7 +77,7 @@ def merge(rows, games):
     for k, team, x, y, z, secs in sorted(rows, key=lambda r: -r[5]):
         for s in spots:
             if s[0] == k and s[1] == team and ((s[2] - x) ** 2 + (s[3] - y) ** 2 + (s[4] - z) ** 2) ** 0.5 < MERGE:
-                w = s[5] + secs   # weighted centre, so the spot drifts towards where it stood longest
+                w = s[5] + secs   # weighted center, drifting toward where it stood longest
                 s[2], s[3], s[4] = (s[2] * s[5] + x * secs) / w, (s[3] * s[5] + y * secs) / w, (s[4] * s[5] + z * secs) / w
                 s[5] = w
                 break

@@ -15,12 +15,12 @@ public Plugin myinfo = {
 };
 
 // TF2 wipes every decal when a round restarts, and whoever joins later never sees the sprays
-// already on the walls. Each player's last spray is kept and put back for everyone; aiming at
+// already on the walls. Each player's last spray is saved and replayed for everyone, and aiming at
 // one shows whose it is.
 //
 // Sprays and items with a player's own picture on them (Conscientious Objector, Photo Badge, Clan
 // Pride, Flair!) can be adult content, so they only reach players who said they are 18 or older.
-// Everyone is asked once, on their first spawn; until they answer they see none of it.
+// Players are prompted once on first spawn and see no sprays until they opt in.
 
 #define TRACE_RANGE 1200.0
 #define NEAR_SPRAY  48.0
@@ -267,7 +267,7 @@ public Action Timer_Ask(Handle timer, int userid)
 	return Plugin_Stop;
 }
 
-// userid 0: everyone (after a round restart); otherwise only that player
+// userid 0 replays for everyone (after round restart), otherwise just that player
 public Action Timer_Restore(Handle timer, int userid)
 {
 	int target = 0;

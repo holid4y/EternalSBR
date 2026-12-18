@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from navlib import Nav, bsp_entities, bsp_packed
 
 TF = "/srv/tf2/server/tf"
-MAX_CLIMB = 72.0       # CTFBotLocomotion::GetMaxJumpHeight (crouch-jump); anything higher is impossible
+MAX_CLIMB = 72.0       # CTFBotLocomotion::GetMaxJumpHeight (crouch-jump max)
 STEP = 18.0
 
 
@@ -44,7 +44,7 @@ class Mesh:
                     self.grid.setdefault((gx, gy), []).append(a)
 
     def area_at(self, p, up=120.0, down=400.0):
-        """Area under a point (the closest floor within reach), else the nearest centre within 300u."""
+        """Area under a point (the closest floor within reach), else the nearest center within 300u."""
         best, bd = None, 1e18
         for a in self.grid.get((int(p[0] // self.cell), int(p[1] // self.cell)), []):
             if a.nw[0] - 1 <= p[0] <= a.se[0] + 1 and a.nw[1] - 1 <= p[1] <= a.se[1] + 1:
@@ -79,7 +79,7 @@ class Mesh:
                     if t in self.byid and t not in seen:
                         seen.add(t); q.append(t)
             for t in a.ladders[0] + a.ladders[1]:
-                pass   # ladder ids are ladders, not areas; TF maps rarely use them
+                pass   # skip ladder IDs (not nav areas, rarely used in TF2 maps)
         return seen
 
 

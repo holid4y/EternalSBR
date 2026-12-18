@@ -401,7 +401,7 @@ public void OnClientPostAdminCheck(int client)
     }
 }
 
-// detected: caught cheating (StAC, an admin, an earlier catch here); otherwise on TF2 Sentinel.
+// detected: caught cheating locally (StAC, admin, or prior match), otherwise listed on TF2 Sentinel.
 void StartPunishment(int client, bool detected)
 {
     g_Status[client] = Status_Pending;
@@ -462,7 +462,7 @@ public Action Timer_Refrog(Handle timer, int userid)
 }
 
 // Third person, can't die, players walk through it, and bots/sentries don't look at it
-// (FL_NOTARGET; atlas_perception makes TFBots skip it too).
+// (FL_NOTARGET, and atlas_perception also ignores it for TFBots).
 void FrogBody(int client, bool on)
 {
     if (!IsClientInGame(client) || !IsPlayerAlive(client))
@@ -545,7 +545,7 @@ void Announce(int r, int g, int b, const char[] fmt, any ...)
     }
 }
 
-// Pending cheaters can't move or shoot; frogs have no weapons, but nothing they own
+// Pending cheaters cannot move or shoot, and frogs have no weapons, though nothing they own
 // (an old sentry, a fire still burning) gets to hurt anyone either.
 public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon)
 {
@@ -585,7 +585,7 @@ public Action Timer_TryVote(Handle timer, int userid)
         return Plugin_Stop;
     }
 
-    // Wait for any other vote to finish; the cheater stays frozen meanwhile.
+    // Wait for any active vote to finish while keeping the cheater frozen.
     if (g_VoteTarget != 0 || (g_bNativeVotes && (NativeVotes_IsVoteInProgress() || NativeVotes_CheckVoteDelay() > 0)))
     {
         return Plugin_Continue;
@@ -703,7 +703,7 @@ void Befrog(int client)
 {
     if (CommandExists("sm_befrog"))
     {
-        // BeFrog announces it in English; our own message says it in Portuguese.
+        // BeFrog broadcasts in English, so also print our Portuguese message.
         int activity = FindConVar("sm_show_activity").IntValue;
         ServerCommand("sm_show_activity 0; sm_befrog #%d 1; sm_show_activity %d", GetClientUserId(client), activity);
     }
@@ -876,7 +876,7 @@ public Action OnBanClient(int client, int time, int flags, const char[] reason, 
 {
     if (BansEveryone(client, flags))
     {
-        // Ban the account instead; SourceMod still kicks them after this.
+        // Ban by account ID instead (SourceMod still kicks the client afterward).
         char id[64];
         if (GetClientAuthId(client, AuthId_Steam2, id, sizeof(id)))
         {

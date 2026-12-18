@@ -1,6 +1,6 @@
 "Phrases"
 {
-	// ==== PLUGIN ANNOUNCEMENTS ============================================
+	// Plugin announcements
 	"Announce_Plugin"
 	{
 		"#format"	"{1:s},{2:s},{3:s}"
@@ -13,7 +13,7 @@
 		"pt"		"{gold}[RedeEternalBR] {default}Para trocar seu modelo, digite {olive}!mm{default} no chat."
 	}
 	
-	// ==== MENUS ===========================================================
+	// Menus
 	"Menu_Main"
 	{
 		"en"		"Model Manager"
@@ -40,7 +40,7 @@
 		"pt"		"Escolha o modelo"
 	}
 	
-	// ==== MESSAGES ========================================================
+	// Messages
 	"Message_EquippedItem"
 	{
 		"#format"	"{1:s}"
@@ -89,7 +89,7 @@
 		"pt"		"{gold}[RedeEternalBR] {default}Um {olive}admin{default} tirou a sua liberação de modelos com {olive}restrição{default}."
 	}
 	
-	// ==== ERRORS ==========================================================
+	// Errors
 	"Error_AccessLevel"
 	{
 		"en"		"{lightgreen}[TF2] {default}You don't have the required {olive}access level{default} to use this command."

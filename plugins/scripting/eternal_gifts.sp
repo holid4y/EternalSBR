@@ -300,8 +300,7 @@ void GiveWearable(int client, int defIndex)
     TF2Util_SetWearableAlwaysValid(ent, true);
 }
 
-// The VSH boss (BLU on arena maps) and the Zombie Infection zombies (BLU on zi_ maps) wear what
-// their mode gives them; nothing of ours goes on top.
+// Skip gift overrides for VSH bosses and Zombie Infection zombies on BLU.
 bool IsModeBlu(int client)
 {
     if (GetClientTeam(client) != 3)

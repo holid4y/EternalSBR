@@ -12,10 +12,10 @@ public Plugin myinfo = {
 // nav_generate floods walkable space from the first spawn point only, so areas behind doors that
 // are closed at load (setup gates, spawn doors, one-way doors) never get a mesh. nav_mark_walkable
 // would add seeds but needs a listen-server player, so the engine function is called directly.
-// A full nav_generate first clears every seed and then calls AddWalkableSeeds (first spawn only);
+// Full nav_generate clears all seeds and calls AddWalkableSeeds (first spawn only),
 // our seeds are appended right after that call, inside the same generation start.
 // GetNextWalkableSeedNode ends sampling for good when the next seed lies on ground already sampled
-// (it returns NULL, which SampleStep takes as "done"); a pre-hook skips such seeds first.
+// (returning NULL makes SampleStep stop early), so a pre-hook skips invalid seeds first.
 
 Handle g_AddSeed;
 Handle g_GetNode;

@@ -134,7 +134,7 @@ class Nav:
         return o.getvalue()
 
 
-# ---------------------------------------------------------------- BSP
+# BSP
 
 def bsp_lumps(data):
     ident, ver = struct.unpack_from("<4sI", data, 0)
@@ -146,7 +146,7 @@ def lump_bytes(data, index):
     ofs, ln, _, _ = bsp_lumps(data)[index]
     raw = data[ofs:ofs + ln]
     if raw[:4] == b"LZMA":
-        # Valve header: id, actual size, compressed size, 5 property bytes; rebuild an .lzma stream
+        # Rebuild an .lzma stream from the Valve header (id, actual size, compressed size, 5 prop bytes)
         actual, _ = struct.unpack_from("<II", raw, 4)
         return lzma.decompress(raw[12:17] + struct.pack("<Q", actual) + raw[17:], format=lzma.FORMAT_ALONE)
     return raw

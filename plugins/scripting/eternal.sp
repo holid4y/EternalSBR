@@ -426,7 +426,7 @@ void SetMapcycle()
 
 public void OnConfigsExecuted()
 {
-    // server.cfg already ran; the mode cfg goes on top of it, except on a mid-map reload.
+    // server.cfg already ran, so apply the mode cfg on top (skip on mid-map reload).
     if (g_bLateLoad)
     {
         g_bLateLoad = false;
@@ -749,7 +749,7 @@ public Action Timer_FirstBot(Handle timer)
     return Plugin_Stop;
 }
 
-// Maps of that mode from its rotation, shuffled. Caller deletes it; null if the list can't be read.
+// Returns a shuffled list of maps for this mode (caller owns handle, or null on read error).
 ArrayList MapsForMode(Mode mode)
 {
     char path[PLATFORM_MAX_PATH];
@@ -1478,7 +1478,7 @@ void PrintMapInfo(int client)
 }
 
 // Eyelander and friends: a robot taken by the head in MvM always gives a head. If the game
-// already counted it, nothing changes; if it didn't, the head, the glow, the speed and the
+// already counted it, do nothing. Otherwise grant the head, glow, speed, and
 // 15 HP that come with it are added here.
 #define CUSTOM_DECAPITATION 20
 

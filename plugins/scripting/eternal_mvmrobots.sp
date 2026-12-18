@@ -1,4 +1,4 @@
-// MvM: people can play on BLU as robots. RED takes 6 players; anyone else (or anyone who wants
+// MvM: lets players join BLU as robots. RED holds 6 players, and anyone else (or anyone who wants
 // to) joins BLU through sigsegv-mvm (sig_mvm_jointeam_blue_allow) instead of being kicked, and
 // !robo picks the robot: one of the 9 classes, or a giant (one human giant at a time).
 //
@@ -238,7 +238,7 @@ int CountTeam(int team, bool humansOnly)
     return n;
 }
 
-// ---- the menu ---------------------------------------------------------------------------------
+// Menu
 
 public Action Cmd_Robot(int client, int args)
 {
@@ -404,7 +404,7 @@ public int Menu_Robot(Menu menu, MenuAction action, int client, int item)
     return 0;
 }
 
-// ---- between waves ----------------------------------------------------------------------------
+// Between waves
 
 bool IsPunished(int client)
 {
@@ -542,7 +542,7 @@ void Frame_Respawn(int userid)
     }
 }
 
-// ---- giants -----------------------------------------------------------------------------------
+// Giants
 
 #define WAVECLASS_MINIBOSS (1 << 3)
 
@@ -675,7 +675,7 @@ public void Event_Death(Event event, const char[] name, bool dontBroadcast)
     }
 }
 
-// ---- strength ---------------------------------------------------------------------------------
+// Strength scaling
 
 void LoadUpgrades()
 {
@@ -809,7 +809,7 @@ float Health()
     return 1.0 + g_fPower * (g_cvHealthMax.FloatValue - 1.0);
 }
 
-// How much of a full team of 6 people RED is; a bot counts as a fraction of one (eternal_mvmred, which
+// Effective RED team strength out of 6 players, with bots weighted as a fraction (eternal_mvmred, which
 // does the same to the tank).
 float RedTeam()
 {
@@ -869,7 +869,7 @@ void WaveStarted()
     }
 }
 
-// ---- team and spawn ---------------------------------------------------------------------------
+// Team and spawn
 
 public void Event_Team(Event event, const char[] name, bool dontBroadcast)
 {
@@ -1018,7 +1018,7 @@ void ClearRobot(int client)
     g_bRobot[client] = false;
 }
 
-// ---- robot voice ------------------------------------------------------------------------------
+// Robot voice
 
 // The MvM robots' lines are the class lines in vo/mvm/norm (vo/mvm/mght for giants), with
 // "<class>_mvm_" (or "_mvm_m_") in the name. Lines without a robot version stay as they are.

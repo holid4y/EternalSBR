@@ -38,6 +38,6 @@ MemorySwapMax=0
 CPUWeight=600
 IOWeight=400
 
-# Not started on boot on purpose; enable it if you want it always on.
+# Disabled on boot by default (run systemctl enable if you want autostart).
 [Install]
 WantedBy=multi-user.target

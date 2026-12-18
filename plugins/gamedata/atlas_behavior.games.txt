@@ -9,7 +9,7 @@
 				"library"	"server"
 				"linux"		"@_ZN20CTFBotSeekAndDestroyC1Ef"
 			}
-			// picks the class behaviour (engineer: EngineerBuild, or MvMEngineerIdle in MvM)
+			// picks the class behavior (engineer: EngineerBuild, or MvMEngineerIdle in MvM)
 			"CTFBotScenarioMonitor::DesiredScenarioAndClassAction"
 			{
 				"library"	"server"

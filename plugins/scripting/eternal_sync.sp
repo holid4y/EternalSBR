@@ -1,5 +1,5 @@
 // Eternal Sync: tells the Eternal launcher that this server's files can be installed before joining.
-// It only adds the tag "esync:<host>" to sv_tags; the files come from the FastDL, listed by eternal-sync.py.
+// Adds the "esync:<host>" tag to sv_tags. Files come from FastDL using the manifest from eternal-sync.py.
 
 #include <sourcemod>
 

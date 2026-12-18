@@ -13,7 +13,7 @@ public Plugin myinfo = {
 };
 
 // TFBots only chase what they have seen. In VSH the boss starts in a spawn the bots can't path
-// to, so they stand at their own spawn until he shows up; in MvM RED bots wait for robots to walk
+// to, so they idle at spawn until he appears. In MvM, RED bots wait for robots to walk
 // into them. Putting the enemy in the bot's own list of known entities makes the game's AI go
 // after it the usual way (attack, chase the last known position).
 
@@ -100,7 +100,7 @@ public Action Timer_Sense(Handle timer)
 	if (state != RoundState_RoundRunning && state != RoundState_Stalemate)
 		return Plugin_Continue;
 
-	// VSH: the boss is known everywhere; MvM: robots near RED; elsewhere: enemies near either team
+	// Reveal rules: boss globally in VSH, robots near RED in MvM, enemies near either team elsewhere
 	float range = g_Mode == Sense_MvM ? g_Range.FloatValue : g_Mode == Sense_All ? g_RangeAll.FloatValue : 0.0;
 	if (g_Mode == Sense_All && range <= 0.0)
 		return Plugin_Continue;
@@ -131,7 +131,7 @@ public Action Timer_Sense(Handle timer)
 }
 
 // Weapons dropped inside a spawn room only pile up there (bots that switch class or die at the
-// cabinet), so they go at once; elsewhere no more than 16 lie around, oldest first.
+// cabinet), so remove them immediately. Elsewhere keep at most 16, pruning oldest first.
 
 public void OnEntityCreated(int entity, const char[] classname)
 {
@@ -213,7 +213,7 @@ public Action Timer_Hands(Handle timer)
 	return Plugin_Continue;
 }
 
-// A weapon made for another class has no animations on this one (T-pose); out it goes.
+// Drop cross-class weapons that lack animations for this class and cause T-posing.
 public void Event_Inventory(Event event, const char[] name, bool dontBroadcast)
 {
 	int bot = GetClientOfUserId(event.GetInt("userid"));

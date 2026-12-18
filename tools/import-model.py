@@ -66,7 +66,7 @@ class Source:
 
     @staticmethod
     def _strip_zip_root(name: str) -> str:
-        # Zips often wrap everything in a folder; start from models/ or materials/.
+        # Zips often have a top-level wrapper folder, so anchor at models/ or materials/.
         parts = name.split("/")
         for i, part in enumerate(parts):
             if part.lower() in ("models", "materials", "sound"):

@@ -40,7 +40,7 @@ declare -a GAME_ITEMS=(
     "tf/addons"                 # MetaMod, SourceMod, plugins, StAC, configs
     "tf/custom"                 # any mounted custom content
 )
-# tf/maps is left out on purpose (stock maps come back with SteamCMD); custom maps are added below.
+# Skip tf/maps (SteamCMD restores stock maps) and include custom maps below.
 STOCK_LIST="${ROOT}/stock-maps.list"
 
 log "creating $ARCHIVE"

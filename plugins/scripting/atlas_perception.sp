@@ -243,7 +243,7 @@ public Action Timer_SpyMemory(Handle timer)
 				g_Witness[spy][b] = false;   // too far away now: fair to lose track
 				continue;
 			}
-			// an invisible spy is not tracked through its cloak; the memory waits for it to show again
+			// stop tracking cloaked spies until they become visible again
 			if (!cloaked) SDKCall(g_RealizeSpy, b, spy);
 		}
 	}
